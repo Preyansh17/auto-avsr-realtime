@@ -622,6 +622,23 @@ fires 0 on 5 non-home sets (weak check). Needs new home data to confirm (`asr_au
 Tianyu personal-LM re-ranker (plm2, nested CV): rh4sp s1 app45 70 vs App 84 (-14 [-36, 7]); soup 83 (-1 [-25, 23]); none
 clearly better, seed noise ~ effect. Re-ranker lever parked until new home data.
 
+A19 (offline-set check of the A18 arms on OOV50, s3ov_test, s3_test; no decision, track stays closed): pre-registered in
+`asr_aug/synvid/README.md`; 133/133 eval clips have a unique raw video. Submitted 2026-11-11: devcrop job 22747167 (resubmitted on cpu_short,cs; 22746993 sat pending), then 12 jobs
+(A0, A1 decode; A3x1, A3x5 retrained because their checkpoints were deleted after A18), ids in `/scratch/pa2753/synvid/a19/jobs.txt`.
+**A19 result (scored 2026-11-11, `a19/results.md`): no detectable change on any offline set.** Reproduction check passes (v0_T W
+errors A0 23 / A1 18 / A3x1 19 / A3x5 19). WiSE 0.75, errors summed over seeds 4-6, A0 / A1 / A3x1 / A3x5: OOV50 23 / 23 / 30 / 28
+(A3x1 - A0 +7 [0, 16], A3x5 - A0 +5 [-4, 17]); s3ov_test 75 / 68 / 76 / 80 (+1 [-12, 16], +5 [-8, 21]; real video A1 - A0 -7 [-21, 6]);
+s3_test 3 / 3 / 3 / 4. Generated clips never below A0 on an offline set.
+**A20 result (scored 2026-11-11, `a20/results.md`): no detectable change; point estimate is worse.** 285 generated clips of random
+DailyDialog sentences added to 570 unique real clips, seeds 1-5. In-home errors summed over seeds: R 605, RS 634, RS - R +29
+[-16, 74] (per model 121.0 vs 126.8; reproduction check ok, R within 15 of 112). Offline: OOV50 +4 [-6, 17], s3ov_test +5 [-8, 17],
+s3_test +2 [0, 5]. Chain decode not built (primary showed no gain). Track stays closed.
+
+A20 (generic-text augmentation test, 2026-11-11: does adding generated video of random sentences, known or new words, help on the 193
+in-home clips; pre-registered in `asr_aug/synvid/README.md`): R vs R + 285 generated clips, 5 seeds each, model alone, offline
+sets secondary; job ids in `/scratch/pa2753/synvid/a20/jobs.txt`; score with `a20/a20_score.py`. Result not yet in. Low power:
+per-model seed noise on in-home is about 13 errors.
+
 ### 4.1 Audit: where semg3 stands (all numbers from existing reports)
 - **Target.** Deployed model = Tianyu's F1 v1.8 (USR 2.0 Huge, visual only, soup of 4 + WiSE 0.75) with the Qwen chain.
   In-home 193 clips / 1,116 words: F1 alone 112 errors (10.04 %), chain 81 (7.26 %). Offline: OOV50 3.51 (8/228),
@@ -658,10 +675,22 @@ clearly better, seed noise ~ effect. Re-ranker lever parked until new home data.
 - **Text-driven generation:** Text2Lip (2508.02362, GRID): reader WER 39.43 full model, 52.64 text only, TTS-driven 44.29
   vs real-audio-driven 39.48. No code. DualLip (2009.05784) is GRID-scale. No person-specific NeRF/Gaussian method
   (SyncTalk++, InsTaG, MimicTalk) reports readability; lip accuracy is the first thing they lose with little video (2511.07940).
-- **Synthetic video as VSR training data:** SynthVSR (2303.17200, sec.): 438 h LRS3 36.7 -> 27.9 with 3,652 h synthetic,
-  from-scratch models. LipGen (2501.04204): +0.2 on LRW from synthetic clips alone. Buitrago et al. (2609.31961, AV-HuBERT
-  Large, Spanish): VSR 90.4 -> 68.0 mixed, but sizes not matched and synthetic-only 97.4; Catalan (2603.08249) video-only
-  105 %, synthetic mouth opening less varied than real. Gains shrink as the real baseline gets stronger.
+- **Synthetic video as VSR training data** (numbers re-checked against the full text on 2026-11-11):
+  SynthVSR (2303.17200): 438 h LRS3 36.7 -> 28.4 (27.9 with LM) with 3,652 h synthetic, from-scratch models; 30 h real
+  104.0 -> 43.3; synthetic only 100.3. LipGen (2501.04204): +0.2 on LRW from synthetic clips alone (91.8 -> 92.0, Table III;
+  92.8 with its other modules vs 89.5 baseline). Buitrago et al. (2609.31961, AV-HuBERT Large, Spanish): video-only
+  LIP-RTVE 90.4 real -> 68.0 mixed, synthetic-only 97.4; MuAViC only 102 -> 98; AVSR up to 16.2 % relative. Catalan
+  (2603.08249) video-only 105 %, synthetic mouth opening less varied than real. Sato et al. (IVCNZ 2025,
+  10.1109/ivcnz67716.2025.11281861, abstract only): Japanese, 13 speakers, Real3D-Portrait; phoneme error rate 0.535 ->
+  0.274 when train and test are both in the generated domain; worse on unknown sentences. Gains shrink as the real
+  baseline gets stronger. All of these drive the lips from audio; semg3 has none.
+- **Other video tasks** (abstracts and text read, most tables not): PHAV 1612.00881 (game-engine action videos + small
+  real set help UCF101/HMDB51); fractal pre-training 2411.17584 (near Kinetics pre-training); pseudo-motion from images
+  2409.06665 (no audio, no real video; an untried idea); 2410.24213 (synthetic videos close 97.2 % of the UCF101 gap
+  to natural-video pre-training); RoCoG-v2 2303.10280 (synthetic-to-real shift dataset, no claimed gain); LLaVA-Video
+  2410.02713 (synthetic instruction data, abstract only). Mission Balance 2505.09858 (surgical, text-conditioned
+  diffusion for rare classes): gain on two tasks, +7 balanced accuracy on one with rejection sampling and modest without;
+  one of three generators gave no gain; table numbers not readable. Lesson: filter generated clips (our judge filter).
 - **Not found anywhere:** synthetic video of one specific speaker used for lip reading; any measured gain on unseen
   words; any patient / laryngectomy case; training VSR on synthetic landmarks or features. A positive result here
   would be new, and the prior for it is low.
@@ -701,3 +730,68 @@ paired clip bootstrap. Split seed and W list are frozen before any training. Cos
 2. Primary target stays the in-home 193 clips with the chain (A13), not the offline OOV50 4.24 bar?
 3. May the synthetic text set include number / percent spoken forms (the "percent" 0/8 case), given that selection
    may not use in-home words?
+
+## 5. semg3 WER: full audit + literature review, with or without synthetic video (2026-11-11; responds to "how can we improve semg3 WER using or without synthetic video")
+
+No run in this section; 0 GPU. Sources: sections 3-4, `asr_aug/synvid/{v0,v1,v3,a18,errbreak,pbias,endclip}/results.md`, and a
+read-only pass over Tianyu's `runs/s3v34/{v19_v1,home_eval_v1,newfam_v1}` comparison files (counts only, his scorer: v1.8 = 81).
+
+### 5.1 State
+- Offline sets are at the floor (s3_test 0.59, OOV50 3.51 -> 1.75-2.19 on Tianyu's v1.9.1 / route A, s3ov_test 6.65). Target = in-home
+  193 clips / 1,116 words: v1.8 chain 81 errors (7.26 %).
+- Tianyu v1.9 family on the same 193 clips: V soup4 79; AV soup4 (real weak audio + video) 71 (-8 [-31, +11]); route A 75;
+  spoken-form targets (labt) AV 68 (-7 [-22, +5] vs route A); V+AV union re-rank 67 (-14 [-36, +6] vs v1.8). None has a CI below 0.
+- **Binding limit = test power.** The same recipe gives 62 / 85 / 82 / 81 errors across 4 seeds (`pl/seedaware_cmp_v1.json`); paired
+  CI half-width is about +-15-25 errors. No effect seen so far exceeds 14. Rough scaling: about 4x the clips (~800) to resolve +-10.
+
+### 5.2 Closed, do not retry (new since section 4; Tianyu's files unless marked ours)
+FLARE model family (plain +3, n-best worse, fusion +3.75 [-6, 13]); generative error correction with Qwen (+20 to +72 errors);
+MWER training (0 / +3); negative mining (-2 to +4); MBR (0); CTC weight 0.3 / 0.5 (+17.5 / 0); context prompt in the model (+8 vs
+control); concat aug (+9 to +13); mixing (+12); public video 400 / 1200 clips (+10.5 / +20.5); pseudo-labels on 66 phone clips (0 to
++3); video dropout 0.2 / 0.4 (-4.5 / +17.5, both ns); env aug light / heavy (-2 / +3.5); length penalty (+1); personal LM plmA (0
+[-17, 16]); dialogue LM (+1 to +7); VALLR zero-shot (near chance); Omni-AVSR (not run: Llama 3.2 licence).
+Ours: synthetic video (A10-A18, ceiling 4-5 of 81, dose flat); TTS audio through the shared encoder (r 0.14); phrase bias on the
+chain (0); end padding (+3); rh4sp through the chain (+3 [-20, 27]).
+
+### 5.3 Literature (searches 2026-11-11; adds to 4.2)
+- Speaker adaptation keeps paying with more target video: Yeo et al. 2409.00986, 1 -> 45 min, WER falls monotonically (47.3 ->
+  41.5 vision-only); Kim et al. 2208.04498, GRID 11.12 -> 5.67 with 5 min. Matches V0 (real video of a word: -28 % errors on it).
+- Synthetic video for VSR: nothing new since 4.2. No paper shows synthetic video of one specific speaker improving that speaker's
+  lip reading; no patient case; no dysarthric / laryngectomy synthetic-video result at all. 2603.08249 (Wav2Lip, zero-AV-resource)
+  is a from-nothing setting, not a strong-baseline one.
+- LLM decoders: Jain & Harte 2509.14880 find they improve contextual reasoning, not visual features. Context-aware decoding
+  (Liu et al. 2506.02012, Mandarin CNVSRC): CER 45.2 -> 43.2 and 41.9 -> 38.9 with the preceding 30 s transcript, trained in.
+  Our chain already uses app context at re-rank; in-model context was null here.
+- Hypothesis-level A+V: DualHyp (ACL Findings 2026) composes ASR and VSR n-bests with an LLM under corrupted audio. Here the
+  selection-only version is the union re-rank (67); the generative version is screened out by the GER failure.
+- Laryngectomy: del Blanco et al. 2606.09667, 3 laryngectomised speakers, lip-only 75.1 vs sEMG+lip 68.2 WER, CIs overlap (via
+  an extracted summary, unverified). SRAVI (Fassler et al. 2026) is a phrase-list app returning 3 candidates; numbers not read.
+- Learning from user picks: Zhou et al. 2310.00141 (corrections as labels, filtered). Few-shot phrase matching: LipLearner
+  (2302.05907), 30 commands, 81.7 % one-shot. Pose: 2606.00751 (pose-conditioned FiLM), Kang et al. 2021 (frontalisation).
+
+### 5.4 Left to run (ordered; all 0 GPU until new data exists)
+1. **Capture-covariate error diagnostic** on the 193 clips: errors vs head pose, face size, blur, brightness, frame timing. Tests
+   whether the ~33 errors outside the 20-best are capture failures (then the fix is app-side framing, not the model). ~2 h, CPU.
+2. **Phrase-recurrence diagnostic**: share of in-home clips whose sentence (or 3+-gram) recurs in other folds. If >= ~15 %, pilot a
+   phrase-bank match on encoder embeddings (LipLearner-style) for buckets 4-5 (48 seen-word errors). ~1 h, then a few GPU-h.
+3. **Next in-home collection spec** (the only lever with evidence): text list covering the 103 in-home word types with no patient
+   video plus number / percent spoken forms; app-side logging of the user's top-5 pick as a label (v1.9 has the exact sentence in
+   top-5 for 181 / 193 clips); a held-out block of >= 400 clips never trained on. Needs the user, Tianyu and the patient.
+4. **On the new test block, frozen before decoding:** percent rule R2, V+AV union, labt, personal LM. Synthetic video V4 only after
+   these, and only if the new block gives the power to see 4-5 errors (~20-30 GPU-h).
+
+### 5.5 Text-to-video generators: what could be tried next (literature check 2026-11-11, 0 GPU)
+Full review: `docs/investigations/lit-review-text-to-video-generators-2026-11-11.md` (16 papers; one search lost to a usage limit).
+- No drop-in exists. No 2025-2026 foundation / avatar model reports a lip-reading WER on its output; three 2026 benchmarks
+  (AVGen-Bench, OmniHuman, T2AV-Compass) score lips with SyncNet-style sync only. Audio WER of generated speech 0.23-0.30.
+- Only new candidate: **LTX-2.3** (open weights, gated licence, open LoRA trainer). Kill test first: zero-shot, patient frame +
+  sentence in prompt, ~30 clips, existing judge and G4 thresholds, 2-3 GPU-h; stop if readability > 0.6. LoRA on the pool only if it passes.
+- Optional G4b: our generator + SSIM / adversarial loss (ParaLip) or a flow-matching head; fixes the G4 sharpness / motion fail,
+  expected at most ~1-2 more errors since blurry clips already give ~2/3 of the real-video gain.
+- Skip: Ovi (no training code), MOVA (behind LTX-2), closed APIs (patient video would leave the cluster), Text2Lip / OmniTalker
+  (no code), STARCaster / MoCoTalk / Lip Forcing / EditYourself (audio-driven, closed by A10-A12).
+- Order: wait for A20. No change there = generated video is not the constraint, run none of this. Gain = LTX-2.3 gate, then G4b.
+  Not run; needs a go.
+- 2026-11-11, Preyansh: "Wait for A20". LTX-2.3 gate and G4b are on hold until A20 is scored (jobs in `/scratch/pa2753/synvid/a20/jobs.txt`).
+- 2026-11-11, A20 scored: no detectable change (RS - R +29 [-16, 74] in-home). By the order above, generated video is not the
+  constraint: **LTX-2.3 gate and G4b are not run.** Reopen only with a new, larger in-home test block (5.4 items 3-4).

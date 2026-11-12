@@ -309,6 +309,40 @@ together, fine-tune included, heading over about 20 GPU-hours.
   A3x5 - A3x1 0 [-3, 3] (no dose effect); A1 - A0 also -5 [-12, 0]. Pooled seeds 1-6 descriptive: A0 48 / A1 36 /
   A3x1 40. Results: a18/results.md.
 
+- A19 Offline-set check of the A18 arms (2026-11-11, Preyansh: "yes please" to a secondary check on the offline sets,
+  after the track was closed by A18). Pre-registered before any A19 job. Question: do the A18 arms (A0, A1, A3x1, A3x5,
+  seeds 4-6) change the offline sets s3_oov (OOV50, 50 clips), s3ov_test (53) and s3_test (30)? No decision rests on it; the
+  track stays closed. Eval clips: `LATEST_combined/roles/{s3_oov,s3ov_test,s3_test}.jsonl` (read only). Their mouth
+  crops are rebuilt from the raw videos with the same devcrop.py call as the pool (`a19/a19_devcrop.sbatch`; a clip
+  without a unique raw video or a crop is dropped and counted). Checkpoints: A0 and A1 seeds 4-6 reuse the kept
+  `best.pth`; A3x1 and A3x5 were deleted after A18 and are retrained, same recipe, manifests (`v3/v3_S_gen.jsonl`,
+  `a18/a18_A3x5.jsonl`), seeds and 1,000 updates as A18, into `v0/runs_a19/`. Decode: WiSE 0.75 (primary), a1.0
+  (descriptive), model alone, beam 10, CTC 0.1, roles v0_T plus the three offline roles, no selection on any offline clip.
+  Metric: word errors (edit distance) per set, summed over seeds 4-6; paired clip bootstrap, 4,000 draws, seed 20261119;
+  contrasts A3x1-A0, A3x5-A0, A1-A0. Reading (no gate): "gain" = CI upper < 0; "harm" = CI lower > 0; else "no
+  detectable change". Reproduction check (before any reading): v0_T W errors of the rerun arms within 3 of A18
+  (A3x1 18, A3x5 18) and of A0 23 / A1 18 within 2; otherwise report and do not interpret. Not comparable with 4.24 /
+  6.65 / 0.59: these arms are pool-only (no old semg1, no real x4) on raw-video crops; only arm against arm. Cap 6 GPU-h.
+  Code: `a19/a19_prep.py`, `a19/a19_devcrop.sbatch`, `a19/a19_run.sbatch`, `a19/a19_score.py`.
+
+- A20 Generic-text augmentation test on the in-home clips (2026-11-11, Preyansh: "yes" to testing whether more generated
+  video of ANY words, known or new, helps; A13-A18 only used sentences chosen for held-out new words). Pre-registered before
+  any A20 job. The track stays closed unless this passes. Arms: R = F1-style training on pool clips (s3 + s3ov + real, real
+  rows x4, minus the 60 v0_val clips; no v3.4, no old semg1; Tianyu's F1 recipe flags as A14, 1,000 updates, best checkpoint
+  on v0_val; deviation: F1 used val65); RS = R + S. S = generated clips (A16 generator `gen.pth`, seed 1) of random
+  DailyDialog sentences, 3-10 words, no targeting: `random.Random(20261120)` over `t2m2/text/dd_pool.jsonl` after the A18
+  leak rule (exact and normalised match against every role file under the patient splits, including all 193 in-home
+  references, v0_T/val and the pool). |S| = 300, or half the number of unique real training clips if smaller (A13 cap: at
+  most 50% of real); the actual count is recorded. Seeds 1-5 per arm, single models (no soup). Primary: model alone
+  (WiSE 0.75, beam 10, CTC 0.1) on the 193 in-home clips (`derived/devcrop_inhome_20261108_v1`, role `dc_home_all`);
+  word errors summed over seeds; paired clip bootstrap, 4,000 draws, seed 20261121; contrast RS - R. "gain" = CI upper < 0;
+  "harm" = CI lower > 0; else "no detectable change". Secondary: the same contrast on OOV50, s3ov_test, s3_test (A19 crops)
+  and a1.0 (descriptive). Reproduction check before any reading: R in-home errors per seed (mean over seeds) within 15 of the
+  delivered F1 plain 112/1116; otherwise report and do not interpret. Chain decode (fusion + Qwen re-rank) is not built and
+  runs only if the primary shows "gain" and Preyansh says go. Power note: per-model seed noise on in-home is about 13 errors
+  (errbreak plm2 table), so only effects of roughly 10% of errors or more can be detected. Cap 12 GPU-h.
+  Code: `a20/a20_prep.py`, `a20/a20_gen.sbatch`, `a20/a20_manifest.py`, `a20/a20_run.sbatch`, `a20/a20_score.py`.
+
 ## 11. Files
 | file | step |
 |---|---|
