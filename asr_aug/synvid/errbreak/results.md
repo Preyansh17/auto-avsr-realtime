@@ -113,3 +113,23 @@ Reading: no variant is clearly better than the deployed chain (every CI includes
 seed and 83 on the 4-seed soup, so seed noise (~13 errors) is as big as the effect. App context matters (c0 = no gain).
 Best-of-16 numbers are selected. Not worth more 0-GPU re-ranking work on 193 clips; revisit when new home recordings
 add both personal-LM training text and a fresh test set.
+
+## Phrase-recurrence diagnostic (PLAN 5.4 item 2), 2026-11-16: no recurring sentences, phrase bank not worth piloting
+
+Script `recur.py` (counts in `/scratch/pa2753/synvid/errbreak/recur.json`). Same 193 clips, deployed chain, 81 errors.
+Each held-out clip is compared with its fold's training text (all `rcv{k}_*_train` roles + `rcv{k}_real_all`, ~1,070
+recordings incl. the other folds' in-home clips). Class precedence exact > shares a 5-gram > shares a 3-gram > none.
+
+| class | clips (share) | words | errors | errors / word | ref 3-grams found in training | match from home_train / other |
+|---|---|---|---|---|---|---|
+| exact sentence seen | 0 (0 %) | 0 | 0 | — | — | — |
+| shares a 5-gram | 10 (5 %) | 87 | 10 | 11.5 % | 34 / 67 | 9 / 1 |
+| shares only a 3-gram | 64 (33 %) | 473 | 25 | 5.3 % | 100 / 345 | 39 / 25 |
+| none | 119 (62 %) | 556 | 46 | 8.3 % | 0 / 330 | — |
+
+- No in-home sentence repeats a recorded one, and only 10 clips (5 %) share even a 5-word phrase (about half their
+  3-grams seen). The frozen threshold was >= ~15 % recurring sentences: **phrase-bank matching (LipLearner-style) is
+  not piloted**; it could reach at most the 10 errors in the 5-gram clips, of which 8 are seen-word / del-ins errors.
+- Clips sharing short phrases do not have fewer errors in a way a lookup could exploit (5.3 % vs 8.3 % per word; the
+  5-gram clips are worse, 11.5 %, on 10 clips). The patient's in-home speech is new sentences each time.
+- Bucket totals match `errbreak.json` (10 / 12 / 11 / 24 / 24).

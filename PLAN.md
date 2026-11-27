@@ -774,6 +774,8 @@ chain (0); end padding (+3); rh4sp through the chain (+3 [-20, 27]).
    whether the ~33 errors outside the 20-best are capture failures (then the fix is app-side framing, not the model). ~2 h, CPU.
 2. **Phrase-recurrence diagnostic**: share of in-home clips whose sentence (or 3+-gram) recurs in other folds. If >= ~15 %, pilot a
    phrase-bank match on encoder embeddings (LipLearner-style) for buckets 4-5 (48 seen-word errors). ~1 h, then a few GPU-h.
+   **Done 2026-11-16 (`asr_aug/synvid/errbreak/results.md`): 0 of 193 in-home sentences recur; 10 (5 %) share a 5-gram, 64
+   (33 %) only a 3-gram. Below threshold: no phrase-bank pilot.**
 3. **Next in-home collection spec** (the only lever with evidence): text list covering the 103 in-home word types with no patient
    video plus number / percent spoken forms; app-side logging of the user's top-5 pick as a label (v1.9 has the exact sentence in
    top-5 for 181 / 193 clips); a held-out block of >= 400 clips never trained on. Needs the user, Tianyu and the patient.
@@ -795,3 +797,1359 @@ Full review: `docs/investigations/lit-review-text-to-video-generators-2026-11-11
 - 2026-11-11, Preyansh: "Wait for A20". LTX-2.3 gate and G4b are on hold until A20 is scored (jobs in `/scratch/pa2753/synvid/a20/jobs.txt`).
 - 2026-11-11, A20 scored: no detectable change (RS - R +29 [-16, 74] in-home). By the order above, generated video is not the
   constraint: **LTX-2.3 gate and G4b are not run.** Reopen only with a new, larger in-home test block (5.4 items 3-4).
+
+## 6. semg3 synthetic video, round 2: other generators + small-set screen, overall-WER goal (2026-11-12; responds to "start the other synthetic video experiments, LTX 2.5, small sets from other models, goal = WER in general")
+
+**Nothing in this section has been run.** It reopens the track closed by A18 / A20 on Preyansh's request (to be recorded as
+amendment A21 in `asr_aug/synvid/README.md` before any job; a deviation from the A20 line "reopen only with a new, larger
+in-home test block"). Literature delta: `docs/investigations/lit-review-synvid-generators-2026-11-12.md`.
+
+### 6.1 Numbers this plan starts from (existing reports; cluster looked at 2026-11-12 01:36, read-only)
+- Target: in-home 193 clips / 1,116 words. Model alone 112 (F1) / 121.0 per model (A20 arm R, seeds 128 / 126 / 125 / 119 / 107);
+  chain 81.
+- A20: R + 285 clips of our own generator, random DailyDialog text: **+29 [-16, 74]** summed over 5 seeds. Point estimate on the
+  harm side at a 50 % dose.
+- Real-video oracle: -5 [-12, 0] on new-word tokens; new-word ceiling 4-5 of 81. 57 of 81 errors are on words already seen.
+- Our generator: readable (0.142-0.190, bar 0.372, real 0.231) but sharpness 0.50-0.52 (bar 0.7) and speed 1.6 (real p10 1.84).
+- Related harm: real public video 400 / 1,200 clips +10.5 / +20.5 (Tianyu). Classical env aug -2 / +3.5.
+- **Test power is the binding limit.** Per-model seed noise ~13 errors; a 5-seed paired contrast has a CI half-width of ~45 summed
+  (~9 per model, ~7 %). A small-set screen can only see effects of that size; smaller ones need the confirm stage (6.3 step 7).
+- Cost per training run ~0.3 GPU-h (A18: 12 runs + decode ~4 GPU-h). Training is cheap; generation and env builds are the cost.
+- Cluster (re-checked 2026-11-12 ~02:00): `/scratch` 4.55 / 5.00 TB (91 %), ~450 GB free; `synvid/` 160 GB (`models` 68 GB,
+  `envs` 24 GB). `a20/runs/{R,RS}/seed1-5` hold `best.json` + `train_done.json`; `a20/score.json` reproduces 605 / 634; no
+  checkpoint file seen two levels down, so per-clip hypotheses must be located or R re-decoded / retrained (~2 GPU-h).
+  Driving audio ready: `drive/final` 2,261 files. Generator `t2m2/gen/gen.pth` present. Queue: 2 pending jobs, not synvid.
+  FairShare: pr_39_general 0.192, pr_60_general 0.184 (re-check at submit).
+- Literature on dose and recipe (lit note, second pass): AudioVSR finds a synthetic share near 50 % (1:1) best and small
+  shares unstable, on weak baselines (28.6 -> 26.0). SoniGAN (silent speech, ultrasound) gains 25.9 -> 23.6 overall WER by
+  **pre-training** on 5:1 synthetic and then fine-tuning on real data. A20 mixed 0.5:1 into the final fine-tune.
+
+### 6.2 Already closed, not repeated here
+LatentSync 1.6 zero-shot and fine-tuned, KeySync, audio-rate arms, diphone / word splicing (A10-A12); own generator on new
+words incl. x5 dose (A17, A18); offline sets (A19); own generator, generic text, 50 % dose (A20); TTS audio through the shared
+encoder (V1); public real video, concat aug, mixing, env aug (Tianyu). Skipped for no code: ID-LoRA, PortraitDirector,
+IMTalker, Text2Lip, OmniTalker. Skipped as closed APIs: Veo, Kling, Sora, Seedance (patient video would leave the cluster).
+
+### 6.3 Plan (priority order; stop and report at each DECISION)
+Common rules, frozen in A21 before step 1: data rules of README section 2 (templates / first frames from s3_train only, no eval
+clip feeds any decision, no in-home frame used as a source); leak rule of A18; crops by `crop_pipeline.py`; judge and G4 code
+unchanged, thresholds never loosened. **Gate G5** per generator = G4 on 30 clips: validity >= 0.98, readability <= 0.372,
+sharpness >= 0.7, likeness in band; kill if readability > 0.6. A generator may enter the training screen on validity +
+readability alone (A17 precedent, recorded as a deviation), sharpness and likeness reported.
+**Screen text:** one fixed list of 100 sentences, 3-10 words, every word in the R training vocabulary, seeded draw from
+`t2m2/text` after the leak rule; the same 100 for every generator. Dose 100 clips = 18 % of the 570 unique real clips.
+**Screen readout:** arm R + S_g vs R (A20 arm R, seeds 1-5, reused if its hypotheses reproduce 605; else retrained), in-home
+word errors summed over 5 seeds, model alone (WiSE 0.75, beam 10, CTC 0.1), paired clip bootstrap 4,000 draws; offline sets and
+teacher-forced reference loss per clip descriptive.
+
+| # | step | what it tests | expected effect on in-home WER | cost | pass / fail |
+|---|---|---|---|---|---|
+| 0 | **A21 freeze + capture-covariate diagnostic** (5.4 item 1, never run) | Do in-home errors track head pose, face size, blur, brightness? Decides whether step 5 runs. Also checks A20 R hypotheses exist. | none (diagnostic) | 0 GPU, ~2 h CPU | Covariate "matters" if errors/word in the worst tercile >= 1.5x the best tercile with a bootstrap CI excluding 1. |
+| 1 | **LTX-2.5 text-to-video gate** | Patient first frame + text prompt with the sentence quoted as spoken dialogue (image+text -> video+audio); 60 generations to keep 30. Label check: whisper on the generated audio must match the sentence exactly (WER 0), else the clip is dropped; yield is reported. 24 -> 25 fps. No driving audio. | none yet; P(readability <= 0.372) ~15 % (no zero-shot pixel route has passed; published audio WER of this model class 0.23-0.30, so expect ~1 in 3 clips dropped) | env + 66 GiB download, 3-5 GPU-h on an 80 GB+ GPU | G5. <= 0.372: to step 3. 0.372-0.6: step 6 decision. > 0.6: LTX zero-shot closed, step 6 only on a go. DECISION |
+| 2 | **Screen harness with our own generator (G0)** | R + 100 G0 clips of the screen text. Is a small dose of known-word text different from A20 (50 % dose, random text)? Builds the harness every later arm uses. | 0; noise +-45 summed | generation minutes + 5 runs, ~2 GPU-h | "promising" = RS - R <= -25 summed; "harm" = CI lower > 0; else "no change". |
+| 2b | **Synthetic pre-training arm** (SoniGAN recipe; new, not a mixing arm, so the 50 % cap does not apply; recorded in A21) | Stage 1: 1,000 updates on 2,850 G0 clips (5:1, known-word screen-style text, leak rule) + real; stage 2: the unchanged R recipe on real clips only. Does synthetic video help as pre-training when it is kept out of the final fine-tune? | 0 to -25 summed; P(promising) ~10 % (our model is already pretrained on thousands of hours) | generation < 1 GPU-h + 5 two-stage runs, ~4 GPU-h | Same screen rule vs R. Promising: every later generator is also tested this way. |
+| 3 | **Small-set screen, other generators + mix** (the small-sets idea) | One arm per generator that passed step 1 / 4, plus a mix arm (100 clips, equal parts per generator incl. G0). Does any source, or source variety, lower errors? | 0 to -25 summed; P(any arm promising) ~20 %, about half of that by chance | 100 clips per generator (LTX ~2-3 GPU-h) + 5 runs per arm (~2 GPU-h) | As step 2. Promising arms go to step 7, at most two. No promising arm: stop, report. DECISION |
+| 4 | **Second text-to-video generator: MOVA gate** | MOVA-720p (Apache-2.0, image+text -> video+audio, LoRA scripts in the repo), same 30 sentences, first frames and label check as step 1. Ovi (inference only) as a third small set if MOVA passes; Kandinsky 6.0 only after its licence and weights are verified. | P(pass) ~10 % (lower lip scores than LTX on the shared benchmarks) | env + weights, 3-4 GPU-h | G5. Pass: joins step 3. Fail: closed, no fine-tune. |
+| 5 | **Self-reenactment capture augmentation** (only if step 0 says a covariate matters) | LivePortrait: real pool clips re-rendered at the pose / scale the diagnostic names, source frames from pool only. Real articulation, exact labels. 100 clips into the screen. | 0 to -25 summed; the one arm aimed at seen-word errors | < 1 GPU-h generation + 5 runs, ~3 GPU-h | G5 on 30 clips, readability vs the same clips un-rendered (must stay <= 0.372), then screen rule. |
+| 6 | **LTX-2.5 text-to-video LoRA on the pool** (only if step 1 gave <= 0.6, or LTX is promising in step 3) | Trainer mode I2V (first-frame condition; video and audio both generated), pool - heldout30, caption = fixed scene line + the transcript as quoted dialogue, LoRA trigger word. Audio target per clip = Higgs TTS of the transcript time-warped to the patient's video-CTC word timings (912 / 912 exist), so the generated audio stays a usable label check; fallback video-only (`data.skip_audio`). Start from the shipped I2V config (rank 32, lr 1e-4, 2,000 steps). Does 46 min of the patient teach LTX the text -> patient-mouth mapping? | Gate first; training gain unknown | 15-30 GPU-h on an 80 GB+ GPU (cap 30), + ~20 GB | G5 on heldout30 + 100 new sentences; must beat the zero-shot readability; then screen. Needs a go. DECISION |
+| 6b | **Lip-reader loss on the LoRA** (own code after STARCaster / MoCoTalk; only if step 6 lands in 0.372-0.6) | Custom `TrainingStrategy`: decode a few frames per step, crop the mouth, match frozen Auto-AVSR features. Does the one loss with published support make LTX mouths readable? | readability down; training value unknown | ~2-3 days of code, 10-20 GPU-h | G5 readability <= 0.372 and not below real (0.231) by more than our generator is (reader-prior check). |
+| 7 | **Confirm** (only for arms promising in step 3 / 5 / 6) | Fresh seeds 6-15, R and the arm, screen seeds excluded (no winner's curse). | detects ~-6 per model (~5 %) | 20 runs per arm, ~6-8 GPU-h | Commit = CI upper < 0 on seeds 6-15, Holm over the confirmed arms, offline sets not worse. Else close the arm. DECISION |
+| 8 | **Commit test in the deployed recipe** (only on a step 7 pass) | Soup of 4 + WiSE 0.75 + Qwen chain, with vs without the synthetic set. | must beat 81 | 8 runs + chain decode, ~6-10 GPU-h | In-home chain errors below 81 with CI upper < 0 vs the matched no-synthetic soup. Needs a go. |
+| 9 | **Two-stage generator, own code after Text2Lip + ParaLip** (replaces G4b; only if G0 in step 2 or 2b has a point estimate <= 0 and no external generator passed) | Stage 1 text -> lip-landmark trajectory, trained on the saved FAN landmarks of the pool; stage 2 landmark -> 96x96 crop renderer with SSIM + adversarial loss. Is blur / slow motion why G0 clips do not help? | at most a few errors | ~3-4 days of code, 10-15 GPU-h | G4 in full: sharpness >= 0.7 and speed in band with readability still <= 0.372; then screen. |
+| 10 | **LTX-2.5 audio-to-video gate** (audio-driven; after steps 1 and 4 are scored) | Same model and env as step 1, mode `A2VidPipelineTwoStage`: patient first frame + Higgs driving audio from `drive/final` (label = text, whisper <= 0.10 already checked). 30 clips, same sentences as step 1. Is audio a better driver than the prompt for this model? | P(readability <= 0.372) ~15 % | no new download, 1-2 GPU-h | G5. Pass: joins step 3. 0.372-0.6: step 12 decision. > 0.6: closed. |
+| 11 | **Wan 2.2 audio-driven gate** (after step 10) | Wan-S2V-14B zero-shot, 30 clips, same driving audio and first frames; TalkVerse-5B instead if S2V weights or licence block. | P(pass) ~10 % (same class as LatentSync / KeySync) | env + ~50 GB, 2-3 GPU-h | G5. Pass: joins step 3. Fail: closed, no fine-tune. |
+| 12 | **LTX-2.5 audio-to-video LoRA** (only if step 10 gave <= 0.6 and beats step 1; replaces step 6, never both) | Trainer mode A2V (video generated, audio frozen), shipped config (rank 32, lr 1e-4, 2,000 steps, 25 fps) + first-frame condition; audio per clip = Higgs TTS time-warped to the patient's word timings. | Gate first; training gain unknown | 15-30 GPU-h on an 80 GB+ GPU (cap 30) | G5 on heldout30 + 100 new sentences; must beat step 10; then screen. Needs a go. DECISION |
+
+- Order of submission: steps 0, 1, 2, 2b start together (independent); 4 while 1 runs; 3 when a generator passes; 5-9 are conditional; 10 and 11 after 1 and 4 are scored; 12 conditional.
+- **Priority, 2026-11-12, Preyansh:** first "focus on text->video models, audio driven video models aren't that great", then
+  "keep audio ones also but first focus on text->video". So text-driven generators go first (steps 1, 2, 2b, 3, 4, 6, 9: LTX-2.5
+  prompt mode, our own text-to-mouth generator, MOVA, Ovi) and the audio-driven ones are kept as steps 10-12, run after the
+  text-to-video gates are scored, whatever their outcome. Changed before any run. Step 5 (video-driven re-rendering of real
+  clips) stays conditional on step 0. Not usable: MiniMax H3 (open weights reported to exclude the US; secondary source).
+- Dose: the screen stays at 100 clips (the small-set idea). Because AudioVSR finds small shares unstable, an arm promising at
+  100 is confirmed in step 7 at both 100 and 285 clips (the frozen 50 % cap).
+- Budget: first decision (steps 0-2b) ~9-11 GPU-h. Steps 0-4 ~16-19 GPU-h and ~120 GB scratch (fits in ~450 GB free). Audio gates
+  (10, 11) +3-5 GPU-h and ~50 GB. Everything, if every conditional step fires, ~90-120 GPU-h (steps 6 and 12 are alternatives).
+- Expected outcome, stated before any run: most likely no arm reaches "promising"; P(a generator is committed after step 8)
+  ~5-10 %. The value of the round is a clean answer on whether a *different* generator changes the A20 result.
+- Closing rule: if steps 1, 4, 10, 11 fail G5 and steps 2, 2b, 3, 5 give no promising arm, write the outcome here and close the track for
+  good; the remaining levers are 5.4 items 2-4 (phrase recurrence, new in-home collection, frozen tests on a new block).
+
+### 6.4 Open questions (defaults in brackets; I proceed on the defaults unless told otherwise)
+1. `Lightricks/LTX-2.5` is gated: you have to accept the licence on Hugging Face with your account; I cannot accept terms for
+   you. Academic use is not spelled out on the model card. [You accept; internal research use only, no fine-tune leaves the cluster.]
+2. Screen text: known-word sentences [default] or random DailyDialog as in A20?
+3. Is Tianyu running any generated-video arm (LTX or other)? [Assume no; I check his page before step 1.]
+4. LoRA audio stream (step 6 only): Higgs TTS time-warped to the patient's word timings [default], the patient's weak audio, or
+   video-only (`data.skip_audio`)?
+
+### 6.5 Papers without code: write our own? (2026-11-12, Preyansh's question)
+Yes where the method is small and trains on our 46 minutes; no where the value is weights trained on thousands of hours.
+- **Text2Lip** (text -> visemes -> landmarks -> renderer): yes, step 9.
+- **STARCaster / MoCoTalk** (lip-reader loss inside video diffusion): yes, as step 6b on the LTX-2.5 LoRA; the trainer supports
+  custom losses.
+- **ID-LoRA:** not needed; the trainer already has IC-LoRA, and identity comes from the first frame plus the pool LoRA.
+- **PortraitDirector, IMTalker, Stable Video-Driven Portraits, OmniTalker:** no; without the pretrained weights the code is
+  an untrained model. LivePortrait covers reenactment.
+Both "yes" items are conditional steps, not first steps: they cost days of code and A20 says our own-family generator is not
+yet the constraint.
+
+### 6.6 Results so far (2026-11-12; details `asr_aug/synvid/a21/results.md`, rules README A21)
+In-home, model alone, word errors summed over seeds 1-5 (5,580 words); reference arm R = 605.
+
+| step | arm | in-home | diff [95 % CI] | reading |
+|---|---|---|---|---|
+| 2 | R + 100 known-word clips from our own generator (G0) | 641 | +36 [-12, 80] | no change; G0 not carried to step 7 |
+| 2b | pre-train on 2,850 G0 clips, then real only (P) | 588 | -17 [-75, 37] | no change; below the -25 bar, no confirm |
+| 5 | R + 569 re-captured real clips (F) | 641 | +36 [-8, 77] | no change; closed at this dose |
+| 3 | R + 94 LTX-2.5 text-to-video clips (ltx) | 640 | +35 [-11, 82] | no change; open-vocab set harm +16 [1, 34] |
+| 3 | R + 50 G0 + 48 LTX-2.5 clips (mix) | 649 | +44 [-7, 92] | no change |
+
+- 2b caveat: P has 2,000 updates in total, R has 1,000; no 2,000-update real-only control was run.
+- Step 0 (capture diagnostic): one covariate matters. In-home clips with the mouth far from the frame centre have 2.23x
+  [1.28, 3.94] the error rate of clips with the mouth near the centre. Darker crops 1.8x (weak, fails Holm over 11). Scale,
+  roll, blur, jitter, missing frames, speed: no. Step 5 is therefore eligible (needs a go). The matching augmentation is
+  geometric (off-centre / low-angle framing of real training video), which devcrop's `--rawaug` already implements; no
+  record in this plan or the synvid README of it having been tested. That is cheaper than face reenactment and is the
+  proposed form of step 5.
+- **Step 5 run (arm F, re-captured real video): no change.** 641 vs 605, +36 [-8, 77]; seeds 127 / 113 / 128 / 125 / 148.
+  Inside the in-home terciles: off-centre third -17 (272 -> 255), middle +33, centred +20 (descriptive). Not promising, closed
+  at this dose.
+- Gate G5 outcomes (readability: real clips 0.231, bar <= 0.372, kill > 0.6):
+  - Step 1, LTX-2.5 text-to-video: **pass**, readability 0.314, 30/30 labels verified, validity 1.00, sharpness 0.85,
+    likeness in band. Its step-3 arm (94 clips) is the `ltx` row above: no gain, same size as G0.
+  - Step 10, LTX-2.5 audio-to-video (Higgs driving audio made for the 30 gate sentences, 30/30 exact): **fail, kill**,
+    readability 0.753, mouth range and speed below the real band. Closed; step 12 does not run.
+  - Step 4, MOVA-720p: **fail, kill**, readability 0.738, 22/30 labels verified (55 % of attempts).
+  - Step 11, Wan2.2-S2V-14B: **fail, kill**, readability 0.964. Steps 10 and 11 ran before MOVA was scored (deviation,
+    recorded in README A21). In every killed generator the mouth moves less and slower than the patient's.
+- **A21 closed (2026-11-13), frozen stop rule: no promising arm.** Every arm that adds clips to the real-only recipe
+  points the wrong way (+35 to +44, G0, re-captured real, LTX-2.5, mix); pre-training (-17) is the only one pointing the
+  right way and is below the bar with a confounded update count. Source variety (mix) does not help. Of four external
+  generators only text-driven LTX-2.5 makes readable patient mouths zero-shot, and its clips do not lower errors.
+  Not run by their conditions: 6 / 6b (LTX LoRA, eligible but needs a go), 7, 8, 9, 12. If anything is reopened, the
+  cheapest untested question is a 2,000-update real-only control for arm P (2b caveat).
+- GPU time used: about 45 GPU-h (steps 0-2b 8, step 5 2.5, LTX gates and arm ~9.5, MOVA gate ~9, Wan gate ~7, LTX a2v ~1.5, mix ~2.5, failed starts ~5).
+- Retrain on an extra test set (runs2, 2026-11-13): all arms retrained, scored also on `a21_v34_test` (57 clips from
+  the 2026-10-28 session). Nothing promising on any set. P's in-home -17 did not replicate (+25); mix now in-home harm
+  +54 [11, 101]; on v34 G0s / P / F point the right way (-12 / -22 / -9) with CIs including 0; the 2,000-update
+  real-only control R2k gives -3 in-home, -8 on v34. Details `a21/results.md`.
+- Step 6, LTX-2.5 I2V LoRA on 725 patient pool clips (2026-11-14/15, Preyansh: "do it"): **gate fail**, readability
+  0.459 vs 0.314 zero-shot (bar 0.372), sharpness 0.626; fine-tuning made mouths less readable. Step 6 closed, no arm
+  screened. ~3 GPU-h. Details `asr_aug/synvid/a21/results.md`.
+- Step 6 exploratory sweep (2026-11-15): checkpoints 500 / 1000, strength 0.5, lr 2e-5, video-only, rank 128 + FFN, 0.7
+  crop: 12 gates, all fail, none below zero-shot 0.314 (best 0.346 at strength 0.5, 0.401 video-only). No LTX
+  fine-tune path left. ~17.8 GPU-h.
+- ltxL screen (base LoRA step 2000 at 0.5, Preyansh's call despite the gate fail, 2026-11-16): 97 clips, in-home +40
+  [-5, 87] (zero-shot ltx +22), v34 -12 [-26, -1], rest no change. Not promising; LTX fine-tune track done.
+- Left: nothing by the frozen plan.
+
+## 7. LTX-2.5 video quality: pipeline audit, zero-shot/prompt/timing tests, LoRA review (2026-11-22; responds to the meeting with Tianyu: "understand each part of the pipeline, don't judge everything by WER")
+
+**Nothing in this section has been run.** Goal for this round, set by Preyansh: get the generated *video* right first (contrast,
+timing, articulation against real clips of the same sentences); whether it helps WER is a later, separate decision. No
+training-WER arm is in this plan. Records in `asr_aug/synvid/README.md` and `a21/results.md` are trusted over meeting notes
+(Preyansh, 2026-11-22). GPU: no cap, report use at each checkpoint.
+
+### 7.1 Numbers this plan starts from (existing records + read-only metadata probe, 2026-11-22)
+Gate set = heldout30 (30 sentences excluded from all generator training). Judge = zero-shot USR 2.0 Huge, beam 40.
+Likeness band = real p10..p90.
+
+| source | readability (USR WER) | sharpness (vs real) | mouth range / speed / s per word | notes |
+|---|---|---|---|---|
+| real heldout30 | **0.231** | 1.02 | 0.401 / 2.41 / 0.398 | reference; bar 0.372 = real s3ov_train mean + 0.15 (heuristic, not validated) |
+| G0, own "DualLip-style" text->mouth, trained from scratch | 0.142 (a) / 0.190 (b) | 0.50-0.52 | 0.313 / 1.61 / 0.347 | reads *better* than real while blurry and slow: judge-prior suspicion |
+| LTX-2.5 text+first frame, zero-shot (G5) | 0.314 | 0.85 | 0.366 / 1.89 / 0.587 | active speech 1.46x real, tail silence 0.04 s vs 0.76 s |
+| LTX-2.5 audio-driven, zero-shot | 0.753 | 1.26 | 0.231 / 1.31 / 0.418 | killed |
+| MOVA-720p / Wan2.2-S2V, zero-shot | 0.738 / 0.964 | 0.82 / 0.87 | mouth range and speed below band | killed |
+| LTX-2.5 + LoRA, 725 pool clips, TTS audio | 0.459 | 0.626 | spw above band | sweep of 12 settings: 0.346-0.90, none below zero-shot; best video-only 0.401 |
+| LTX-2.5, length 0.232n+1.7 s (A22) / 0.276n+0.69 s (A23a) | 0.372 / 0.557 | 0.785 / 0.726 | spw 0.474 / 0.390 | shorter clip = faster speech but less readable, smaller mouth range |
+| LTX-2.5, "fast, brisk pace" prompt (A23b) | 0.355 | 1.32 | spw 0.594 | prompt did not change speed |
+
+Facts found while planning (not yet in any record):
+- **Recording devices (inferred from container metadata; no device-model tag in s3/s3ov files):** s3 (240) and s3ov (254 of
+  262) are 1920x1080 landscape, H.264 Baseline, encoder "AVC1 Coding", variable ~29.8 fps, `isom` brand: a desktop/webcam
+  recorder, most likely the MacBook. v34 (298) and real (117) are 1080x1920 portrait `.mov`, "Core Media", 30 fps, ~8 Mbps:
+  iPhone (folder name says 15 Pro). 8 s3ov clips are 25 fps 2.1 Mbps ffmpeg re-encodes (`_normalized_25p`). In-home test
+  clips are phone portrait. To confirm: S2 below.
+- **All 30 gate first frames come from s3 (MacBook) clips**, while the real heldout30 reference is mixed (s3 8, s3ov 9,
+  v34 9, real 4). The zero-shot vs real gap mixes generator loss with device/framing difference.
+- Gate first frame = square of side min(W, H) around the mouth, clamped to the frame; in `a_00` the mouth sits at y = 262 of
+  1080, so the box is pinned at the top edge and the mouth is not centred. LTX output is 768x768, so the mouth has ~0.71x the
+  pixels of a 1080-px source crop before devcrop reduces both to 96x96 grey.
+- No gate has ever been repeated with new seeds: every gap in the table above (e.g. 0.314 vs 0.346 vs 0.372) is untested
+  for noise.
+
+### 7.2 Already closed, not repeated
+Audio-driven LTX, MOVA, Wan2.2-S2V, LatentSync, KeySync (killed); LTX LoRA recipe sweep with TTS audio (lr, rank, steps,
+strength, crop 0.7); length-rule pace tests A22/A23a; speed wording in the prompt A23b; all A21 training-WER screens.
+The "1 s buffer" question is answered (A22): LTX stretches speech over the whole clip instead of adding silence. What is
+*not* closed: side-by-side viewing of those pace outputs, FPS, any other prompt wording, iPhone first frames, gate noise.
+
+### 7.3 Plan (order: S1, S2, S3 together, CPU only; then S4; S5-S6 after S4; S7 after S1 fixes; S8 last)
+Metrics for every item ("video metrics"): readability (USR WER, heldout30), RMS contrast and mean brightness of the mouth
+crop, sharpness (Laplacian variance vs real), mouth range / speed / s per word (existing `t2m2/g4.py`). All compared to
+real clips of the same sentences, split by device where it matters.
+
+| # | item (meeting step) | what it tests | expected effect | cost | done / pass-fail |
+|---|---|---|---|---|---|
+| S1 | **Stage-by-stage pipeline audit** (1) | For the same 30 sentences, measure video metrics at each stage: (A) raw source clip, (B) 768 first frame given to LTX, (B') 768 LoRA training clip, (C) raw LTX 768 output, (D) devcrop grey 96x96 npz, (E) crf-12 mp4 fed to the judge. Real clips go A -> D -> E through the same code. Also: mouth width in pixels at A vs C, and an h264 round-trip check at E. Contact sheets of one frame per stage for 6 sentences. | Locates where contrast/detail is lost; no metric change by itself | 0 GPU, ~1 day CPU | Done when every stage has numbers for real and generated. A stage is flagged if it drops contrast or sharpness by > 10 % on **real** clips too (our bug, fix it) or only on generated (generator / resolution). Each flagged stage gets a cause, or "unexplained". |
+| S2 | **Recording device and quality audit** (5) | Confirm MacBook vs iPhone per session (metadata above + resolution, fps, noise, sharpness and mouth-pixel size of real crops per source). Split existing real heldout30 judge scores by device (17 MacBook / 13 iPhone). | Decides which first frames and which training subset are "good quality" | 0 GPU, ~2 h | Done when each pool session has a device label with the evidence, and per-device real metrics are tabulated. If device is still unclear, the label stays "unknown" and I ask you. |
+| S3 | **Side-by-side videos + post-hoc retime** (3) | (a) Same-sentence side-by-side mp4s from existing outputs: real, zero-shot G5, A22, A23a, A23b, LoRA 725, G0 (raw 768 and 96x96 crop). (b) Time-compress the existing zero-shot G5 clips to the real clip's active-speech length (frame resampling, CPU) and re-judge. Tests whether slow speech alone costs readability, or whether the articulation is the problem. | (b): if readability stays ~0.314 at real pace, speed is not what hurts; if it drops toward real, speed matters | 0 GPU for (a), ~0.2 GPU-h judge for (b) | (a) Done when videos exist for at least 6 sentences. (b) Pass = report readability and range at real pace vs 0.314, read against S4 noise. |
+| S4 | **Zero-shot baseline, re-run with noise + device-matched frames** (2) | (a) Repeat the G5 zero-shot gate with seeds 3 and 4 (same items) to get gate noise. (b) One change: first frames from iPhone training clips (v34/real, mouth-centred square), same 30 sentences and prompt. | (a) none; (b) better contrast/detail if MacBook frames are part of the loss | ~1 GPU-h per pass, ~3 GPU-h | (a) Gives an SD for readability and each metric; any later difference must exceed 2 SD to count. (b) Lead = metric moves toward real by > 2 SD, compared against the iPhone subset of the real reference. |
+| S5 | **Prompt variants, zero-shot** (2) | One change each vs G5, on the frame source S4 picks: (1) articulation: "large, clearly visible mouth movements, articulating every word"; (2) detail: "sharp focus, high detail, natural contrast"; (3) minimal prompt: only the quoted sentence; (4) negative prompt "blurry, low contrast, slow motion, mumbling, small mouth movements" (supported by `ltx_gate.py`). | Range and contrast toward real; P(readability better than zero-shot by > 2 SD) low (A23b showed wording barely moves speed) | ~1 GPU-h each, ~4 GPU-h | Lead = the targeted metric (range for 1, contrast/sharpness for 2) moves toward real by > 2 SD and readability is not worse by > 2 SD. |
+| S6 | **Frame rate and duration** (3) | Check LTX-2.5's native training frame rate from the repo/model card (we run 25 fps; sources are ~30 fps, resampled). If native is not 25: generate at native fps and resample to 25. Plus one length setting chosen from S3(b): if retiming kept readability, generate at the real length with the best S5 prompt. | Speed toward real without the A23a readability loss | ~1 GPU-h per arm, ≤ 3 GPU-h | Lead = spw inside the real band (≤ 0.587, ideally near 0.398) with readability not worse than zero-shot by > 2 SD. |
+| S7 | **Fine-tuning setup review, written for Preyansh** (4) | A plain explainer of the LoRA run: which modules are adapted (video / audio / cross-modal attention; video-only attn1/attn2/FFN), rank, alpha, lr, steps, first-frame probability, buckets, how text enters (text encoder, frozen or not, trigger word, transcript quoted in caption), what the audio branch learned from retimed TTS. Each field cites the config line. Ends with hypotheses for why every LoRA made mouths less readable. | None (understanding) | 0 GPU, ~0.5 day | Done when you have reviewed it and every field used in the run is explained. Output `docs/investigations/ltx-lora-setup-2026-11.md`. |
+| S8 | **LoRA with more and better data, two sets compared** (5) | Video-only LoRA (the sweep's best family) on (a) all non-heldout pool clips without the TTS filter (~887 before crop failures) and (b) iPhone-only subset (~400). heldout30 sentences, all eval roles and in-home excluded as before. Same recipe otherwise; uses any S1 fix, S4 frame choice and S5/S6 prompt/length. Gated against the zero-shot run with the same frames and prompt. | Unknown; past LoRAs all made things worse, so P(better than zero-shot) low | ~2.5 GPU-h each incl. gate, ~6 GPU-h | Lead = readability below matched zero-shot by > 2 SD and sharpness not lower. (a) vs (b) tells whether quantity or quality matters. Runs only after S1 and S7 are done. |
+| S9 | **One comparison table + representative videos** (6) | Rows: real, G0, LTX zero-shot (text, audio), MOVA, Wan, LTX LoRA 725 and sweep best, A22/A23, and every S4-S8 row. Columns: model, input (text / audio / first frame), tuning (zero-shot / from scratch / LoRA), training clips, readability, contrast, sharpness, range / speed / spw, in-home WER where one exists. Plus 3-4 sentences of side-by-side video. | n/a | 0 GPU, ~0.5 day | Done when every row has the same columns filled from records (blank, not guessed, where unmeasured). |
+
+- Expected outcome stated before any run: S1/S2 most likely find at least part of the contrast gap in framing/resolution
+  (MacBook first frames, 768 output, mouth off-centre) rather than in LTX itself; S3(b) decides whether timing is worth
+  fixing; P(any zero-shot variant beats 0.314 by > 2 SD) ~20 %.
+- GPU estimate if everything runs: ~17-20 GPU-h. Reported at each checkpoint (after S4, after S5/S6, after S8).
+- WER: not in this round. After S9 we decide together whether any video is good enough to try a training arm.
+
+### 7.4 Open questions (need your answer; nothing assumed)
+1. Side-by-side videos show the patient's face. Where may they live: cluster only (`/scratch/pa2753/synvid/a24/`),
+   also your laptop, also shared with Tianyu (how)? Not in git either way.
+2. S4(b)/S8(b) compare against the iPhone part of the real heldout30, which is only 13 clips. Accept that small reference,
+   or carve out more iPhone held-out sentences from the pool (which removes them from LoRA training)?
+3. S5 prompt list: are the four variants the ones you want, or do you or Tianyu have specific wording?
+4. Should this round get its own amendment number (A24) in the synvid README, frozen before the first job, as A21-A23 were?
+
+**Answers (Preyansh, 2026-11-22):** 1. cluster only, `/scratch/pa2753/synvid/a24/`, never in git or on the laptop.
+2. use the 13 iPhone clips of heldout30, report CIs. 3. the four S5 variants as planned. 4. no frozen amendment: the plan
+adapts to results as they come (each change still written here before the job that uses it). Plan approved.
+
+### 7.5 Added after the pipeline map (2026-11-22, Preyansh: "add them"; map `docs/investigations/synvid-pipeline-map-2026-11-22.md`)
+Zero-shot knob tests, one change each vs the G5 gate (same 30 heldout30 sentences, frames, seeds 1/2), run after S4 so the
+2-SD noise rule exists; on the frame source S4 picks. ~1 GPU-h each unless noted. Lead = the targeted metric moves toward
+real by > 2 SD and readability is not worse by > 2 SD.
+
+| # | knob | what it tests | targeted metric |
+|---|---|---|---|
+| K1 | pipeline / stage-1 resolution: (a) one-stage `ti2vid_one_stage` at 768; (b) two-stage at 1536 output (stage 1 at 768), downscaled to 768 before devcrop; (c) `ti2vid_two_stages_hq` | is mouth detail / motion lost because motion is made at 384 px? | sharpness, contrast, range; (b) ~3-4 GPU-h |
+| K2 | negative prompt = repo default minus "exaggerated expressions", "awkward pauses", "incorrect timing", "speech_ending_short" | does the default negative prompt shrink articulation and stretch speech? | range, spw |
+| K3 | auto-duration (DurationHead) instead of our length rule; only if LTX-2.5 duration-head weights are published | does the model's own length give real pace without the A23a readability loss? | spw, readability |
+| K4 | 24 fps (model default), resampled to 25 | fps mismatch | spw, readability |
+| K5 | guidance: video CFG 2.0 and 4.0; STG off; rescale 0.45 (one per run) | guidance vs contrast and motion size | contrast, range |
+| K6 | first-frame CRF 0 (lossless conditioning) instead of 18 | conditioning-frame blur | sharpness at frame 0 |
+| K7 | extra patient keyframes as soft guides (`--image PATH IDX STRENGTH guide`, `--keyframe-strength`): 2 open-mouth frames from the same template clip at ~1/3 and 2/3 of the length, strength 0.3 and 0.6 (one run each) | does guiding later frames with real patient mouth shapes widen articulation without copying the wrong words? | range; readability must not worsen |
+| K8 | audio-video coupling: `--a2v-guidance-scale` and `--v2a-guidance-scale` 3.0 -> 5.0 and 1.5 (one run each) | does tighter coupling make the mouth follow the generated speech more closely (and at its pace)? | readability, range, spw |
+| K9 | distilled LoRA strength in stage 2 (`--distilled-lora-strength-stage-2`) 1.0 -> 0.5 and 0.75 | is the 3-step stage-2 refinement what smooths the mouth? | sharpness, contrast |
+| K10 | `--enhance-prompt`: a Gemma instruct model rewrites our prompt into the detailed style LTX was trained on. Needs a separate generative Gemma checkpoint (`--prompt-enhancer-gemma-root`, e.g. Gemma 4 E2B-it) because our text encoder is Gemma 4 with projection; not downloaded, licence may need your acceptance on Hugging Face. Log every rewritten prompt; the whisper exact-match check drops clips whose sentence got paraphrased | does a model-style prompt give sharper, more articulated mouths than our hand-written template? | readability, sharpness, range; also label yield |
+
+K7-K9 added 2026-11-22 (Preyansh: "yes add them"); K10 added the same day (Preyansh: "also add enhance prompt"), from the LTX inference flags. K6 and the devcrop anti-aliasing question are first measured in S1 (no GPU); K6 runs only if S1 shows a frame-0 loss.
+
+### 7.6 Results: S1 pipeline audit + S2 device audit (2026-11-22; `asr_aug/synvid/a24/audit.py`, `audit_report.py`; output `/scratch/pa2753/synvid/a24/audit/` incl. contact sheets, cluster only)
+Ran on the Torch login node (nice 19): the CPU queue had no slot until 2026-11-23 18:00. Medians over the 30 heldout30
+sentences. "ROI" = mouth region of the full frame resized to 96x96 (comparable across stages); D = devcrop grey crop
+(centre 88, what USR sees); E = the crf-12 judge mp4 decoded again. Contrast = grey std, sharp = Laplacian variance.
+
+| stage | contrast | brightness | sharp | mouth px | devcrop scale |
+|---|---|---|---|---|---|
+| real reference, raw ROI (A) | 25.3 | 87 | 100 | 152 | 0.31 |
+| real reference, devcrop (D) / judge mp4 (E) | 24.2 / 24.2 | 86 / 82 | 201 / 193 | | |
+| template s3 clip (gives LTX its first frame), frame 0 ROI / whole clip ROI | 20.4 / 21.8 | 84 / 85 | 52 / 73 | 131 / 138 | 0.32 |
+| template devcrop (D) | 23.7 | 86 | 185 | | |
+| 768 first frame (B) | 20.2 | 88 | 51 | 93 | |
+| LTX output frame 0, same ROI as B | 19.6 | 82 | **38** (PSNR vs B 32.3 dB) | | |
+| LTX zero-shot, whole clip ROI (C) / first 10 % / last half | 21.1 / 19.0 / 21.1 | 89 / 82 / 90 | 83 / **34** / 91 | 115 / **94** / 116 | 0.39 |
+| LTX zero-shot devcrop (D) / judge mp4 (E) | 22.0 / 22.0 | 90 / 86 | 166 / 159 | | |
+| LTX LoRA 725 (D) / vidonly s1000 (D) / s2000 w0.5 (D) | 23.0 / 23.6 / 22.4 | | 117 / 111 / 134 | 98-102 | 0.42-0.44 |
+| A22 pace / A23a active / A23b fast prompt (D) | 22.1 / 22.7 / 24.5 | | 143 / 144 / **265** | 114 / 109 / **140** | 0.39 / 0.41 / **0.28** |
+
+S2, per source over all pool crops (device inferred from metadata):
+
+| source | device | n | mouth px | devcrop scale | D contrast | D brightness | D sharp |
+|---|---|---|---|---|---|---|---|
+| s3 | MacBook | 240 | 137 | 0.32 | 23.3 | 86 | 181 |
+| s3ov | MacBook | 262 | 152 | 0.28 | 25.5 | 96 | 226 |
+| v34 | iPhone | 298 | 162 | 0.31 | 24.4 | 81 | 191 |
+| real | iPhone 15 Pro | 112 | 274 | 0.18 | 31.1 | 85 | 178 |
+
+Real heldout30 readability by device: MacBook 0.205 (17 clips), iPhone 0.265 (13 clips); small sets, not tested.
+
+Reading (S1 pass/fail rule: a stage that loses > 10 % on real clips too = our bug):
+1. **No pipeline bug found in our own processing.** Real clips keep contrast from raw ROI to devcrop to judge mp4 (25.3 ->
+   24.2 -> 24.2). The judge mp4 costs ~4 % sharpness and ~4 grey levels of brightness on real and generated alike (35.4 dB
+   PSNR); small, same for both, cause of the brightness shift not checked (likely YUV range).
+2. **Contrast gap is mostly the source device, not LTX.** LTX output contrast (21.1 raw ROI, 22.0 devcrop) matches its own
+   MacBook template (21.8 / 23.7) within ~7 %. The real reference looks higher-contrast (25.3) because 13 of its 30 clips
+   are iPhone (raw ROI 29.1 vs MacBook 23.9). Supports S4b (iPhone first frames).
+3. **Frame-0 conditioning loss (generator side):** the first frame LTX returns is 25 % less sharp than the PNG it was given
+   (51 -> 38, PSNR 32 dB). The first ~10 % of every LTX clip stays soft (sharp 34 vs 91 in the second half) and the face
+   then grows ~23 % (mouth 94 -> 116 px: LTX zooms in / the head moves closer). Real clips do neither. K6 (CRF 0 first
+   frame) is therefore eligible.
+4. **The G4/G5 "sharpness" metric is confounded with face size.** devcrop shrinks the source face to a 256 px mean face
+   with INTER_LINEAR (no anti-aliasing); the more it shrinks, the higher the Laplacian variance of the crop. Across LTX runs
+   devcrop sharpness follows the scale almost exactly (scale 0.28 -> 265, 0.39 -> 143-166, 0.42-0.44 -> 111-134). A23b's
+   "sharpness 1.32" came from LTX zooming in (mouth 140 px), not from a sharper mouth. At the ROI level, where size is
+   normalised, zero-shot LTX (83) is as sharp as its MacBook template (73), not blurrier. Earlier sharpness verdicts
+   (G0 0.50, LoRA 0.58-0.64) need re-reading with this in mind; LoRA clips also have smaller faces (scale 0.43).
+5. Not explained by S1: the slow speech and smaller articulation (S3 next) and the LoRA sharpness drop beyond face size.
+
+Pending: B' (LoRA training clips vs their source, 5 per source) still running; contact sheets for 6 sentences written to
+`a24/audit/sheets/` (patient frames, cluster only).
+
+**Scope change (2026-11-22, Preyansh: "dont use duallip anymore as we are training it from scratch"):** G0 (our "DualLip-style" text-to-mouth generator, trained from scratch) is dropped from this round: no G0 tiles in the S3 side-by-side videos, no G0 row in the S9 table, no G0 runs. Only pretrained generators (LTX-2.5) go forward.
+
+### 7.7 Results: S3 (2026-11-22/23; `asr_aug/synvid/a24/s3.py`, `s3_judge.sbatch`)
+**S3(a) side-by-side videos:** 30 sentences x 2 mp4s in `/scratch/pa2753/synvid/a24/s3/sbs/` (cluster only):
+`<sid>_crop96.mp4` = devcrop 96x96 grey (what USR sees), real | LTX zero-shot | A22 | A23a | A23b | LoRA 725 | LoRA vidonly;
+`<sid>_raw.mp4` = raw mouth region 256 px, real | LTX zero-shot | LoRA 725. A red bar marks a tile that has ended.
+
+**S3(b) retime test:** the 30 zero-shot LTX clips (G5 gate) with the active-speech span resampled to the real clip's
+active length (nearest frame = played faster, lead/tail kept; median speed-up 1.46x, range 0.69-2.19), judged exactly as
+the G5 gate (job 24140291, l40s, 2 min; the scheduler estimate said Nov 24, it started in ~5 min).
+
+| clips | readability (USR WER) | pooled WER | range / speed / spw |
+|---|---|---|---|
+| LTX zero-shot, as generated (G5) | 0.314 | 32.7 % | 0.366 / 1.89 / 0.587 |
+| **same clips, retimed to real pace** | **0.371** | 40.6 % | 0.355 / 2.12 / **0.398** |
+| A22, generated with the shorter length rule | 0.372 | 38.5 % | 0.344 / 1.83 / 0.474 |
+| A23a, generated at the real active length | 0.557 | 57.8 % | 0.292 / 1.89 / 0.390 |
+| real clips | 0.231 | 23.3 % | 0.401 / 2.41 / 0.398 |
+
+Reading (one run, gate noise not yet measured, S4a):
+1. Speed alone costs readability: the same LTX mouth motion, played at real pace, reads worse (0.314 -> 0.371). The slow
+   pace was helping the judge, so LTX's mouth shapes carry less information per second than the patient's (real 0.231 at
+   the same pace, larger range 0.401 vs 0.355). **The problem to fix is articulation, not timing.**
+2. Forcing LTX to *generate* at real length (A23a, 0.557) is much worse than generating long and speeding up (0.371):
+   squeezing the generation shrinks the articulation further (range 0.292). Post-hoc retiming is the better way to
+   reach real pace if pace matters downstream.
+3. So S5 variant 1 (articulation prompt), K2 (negative prompt without "exaggerated expressions"), K7 (open-mouth
+   keyframes) and K8 (audio-video coupling) are the most relevant next tests; pure timing knobs (K3 auto-duration, K4
+   24 fps) are lower priority.
+(The G4 report says "FAIL" only because sets b/d were not run; set a passes the 0.372 bar by 0.001.)
+
+### 7.8 Run list for S4, S5 and K1-K10 (written 2026-11-23 before submission)
+Change from 7.3/7.5 (results drive the plan, per Preyansh): the S4 jobs sat on `h100_tandon` with "QOSGrpGRES" (group GPU
+cap), so they move to `torch_pr_39_general` (best LevelFS) on `a100,l40s,h100,h200`. S5 and the K runs start **now on the
+MacBook gate items (`a21/gate`, the G5 frames)** instead of waiting for the S4 frame choice; if S4 picks iPhone frames, any
+knob that leads is re-run on `a21/gate_iphone`. Each run = 30 heldout30 sentences, seed 1, failures retried with seed 2,
+judged as in G5. Baseline = G5 zero-shot (0.314) plus S4 seeds 3/5; lead rule unchanged (> 2 SD toward real, readability
+not worse by > 2 SD). Generator `a24/code/ltx_run.py` (defaults = `a21/code/ltx_gate.py`); S4 keeps `ltx_gate.py`.
+Items built by `asr_aug/synvid/a24/s5_items.py` into `/scratch/pa2753/synvid/a24/items/`.
+
+| run | output `a24/...` | change |
+|---|---|---|
+| S4 seed3 / seed5 / iphone | `s4/seed3`, `s4/seed5`, `s4/iphone` | seeds 3, 5; iPhone first frames (`a21/gate_iphone`) |
+| S5 artic | `s5/artic` | "at a calm, natural pace" -> "with large, clearly visible mouth movements, articulating every word" |
+| S5 detail | `s5/detail` | + "Sharp focus, high detail, natural contrast." |
+| S5 minimal | `s5/minimal` | prompt = only `The person says: "<sentence>"` |
+| K1a / K1b / K1c | `k/k1a`, `k/k1b`, `k/k1c` | one-stage at 768; two-stage 1536 out (stage 1 768) downscaled (area) to 768; HQ two-stage |
+| K2 | `k/k2` | negative prompt without the 4 timing/expression terms (`items/k2_neg.txt`) |
+| K3 | `k/k3` | DurationHead auto-duration, clamp 1-10 s (weights now downloaded) |
+| K4 | `k/k4` | 24 fps (frames from the same length rule at 24 fps) |
+| K5 | `k/k5cfg2`, `k/k5cfg4`, `k/k5stg0`, `k/k5resc045` | video CFG 2.0; 4.0; STG 0; rescale 0.45 |
+| K6 | `k/k6` | first-frame CRF 0 |
+| K7 | `k/k7s03`, `k/k7s06` | 2 open-mouth template frames (max inner-lip aperture in each half) as guides at ~1/3, ~2/3; strength 0.3; 0.6 |
+| K8 | `k/k8hi`, `k/k8lo` | a2v and v2a scale 5.0; 1.5 |
+| K9 | `k/k9s05`, `k/k9s075` | distilled LoRA strength 0.5; 0.75 |
+| K10 | `k/k10` | `--enhance-prompt`, Gemma 4 E2B-it rewriter (downloaded to `models/gemma-4-E2B-it`) |
+
+S8 data (2026-11-23, `asr_aug/synvid/a24/s8_data.py`, `s8_cfg.py`, `s8_train.sbatch`): the 157 gen_train clips the A21
+TTS filter dropped are rendered video-only with the A21 crop rule; 41 fail the A21 too-short rule (alignment ends past
+the clip), 116 kept. S8a = 725 + 116 = 841 clips; S8b = the iPhone sources (real, v34) of those = 359. Recipe = A21
+`vidonly` unchanged (rank 32, attn1/attn2/video FFN, no audio, first frame p=1.0, lr 1e-4, 2,000 steps, ckpt every 500).
+Each is gated at steps 1000 and 2000, LoRA strength 1.0 and 0.5 not re-swept (A21 sweep: 0.5 better for the base run;
+here strength 1.0 first, 0.5 only if 1.0 is within 2 SD of zero-shot), on the frames the S4 iPhone verdict picks.
+
+### 7.9 Results so far: S4 seed noise changes the baseline (2026-11-23)
+G5 zero-shot on the same 30 heldout30 sentences, MacBook (G5) first frames, three seeds:
+
+| seed | readability | sharp | contrast_D | mouth px | range | s/word |
+|---|---|---|---|---|---|---|
+| 1 (G5 record) | 0.314 | 0.854 | 22.0 | 115 | 0.366 | 0.587 |
+| 3 | 0.519 | 1.292 | 24.1 | 134 | 0.281 | 0.589 |
+| 5 | 0.488 | 0.814 | 22.3 | 104 | 0.335 | 0.495 |
+| SD | 0.090 | 0.217 | 0.9 | 12 | 0.035 | 0.044 |
+
+**The G5 0.314 was a lucky seed; the zero-shot mean is 0.440.** Every earlier single-seed LTX comparison (A21-A23,
+LoRA sweep) is inside this noise. Change to the plan (results drive it): the baseline for 7.5 leads is the 3-seed mean,
+not seed 1; a knob whose seed-1 run is promising (readability < 0.30, or a targeted metric past 2 SD toward real) is
+re-run at seeds 3 and 5 and judged on its own 3-seed mean: lead = the two 3-seed means differ by > 2 x SD x sqrt(2/3)
+(readability: > 0.147) toward real. Single-seed (seed 1) runs are screened against seed-1 G5 (same initial noise) with
+2 SD; on that screen every seed-1 knob so far except S5 artic and K5 CFG 4.0 reads worse than seed-1 G5 (0.314).
+First promotions: S5 artic (seed 1: 0.259, but face larger: mouth 155 px, scale 0.248 vs real 0.306) and K5 CFG 4.0
+(seed 1: 0.271, framing unchanged).
+
+S4 frame source: iPhone first frames give 0.527 (seed 1), mouth 187 px, contrast_D 44 (real 24), range 0.21 and speed
+1.03 (both far below real). No evidence for iPhone frames -> **MacBook (G5) frames stay** for the K runs and S8.
+K3 DurationHead: s/word 0.395 = real (0.398), readability 0.398: same as S3 retiming, real pace alone does not help.
+S8 gating (updated after 7.9): MacBook (G5) frames; LoRA strength 1.0, prefix `semg3person `; step 2000 at seeds 1, 3,
+5 (judged on its 3-seed mean vs the zero-shot 3-seed mean), step 1000 at seed 1 only (screen vs seed-1 G5). Trainings
+moved to `a100_tandon` (`torch_pr_60_tandon_priority`; h200_public estimate was Dec 21); A100-80GB is enough (A21 peak 58 GB).
+
+7.9 addendum (2026-11-23): 3-seed checks. S5 artic 0.362 (paired vs same-seed zero-shot: -0.055, -0.062, -0.118);
+K6 CRF 0 0.399 (-0.047, -0.059, -0.019); K5 CFG 4 dropped (seed 3 0.559). Neither passes the 0.147 rule, but both are
+better on every seed. Next (results drive the plan): combo C1 = artic prompt + CRF 0 at seeds 1/3/5 (two-stage), and if
+K1a one-stage (seed 1: 0.246) holds at seeds 3/5, combo C2 = C1 + one-stage. K10 enhance-prompt dropped: the Gemma
+rewriter changed the quoted sentences (19/30 label-verified; e.g. "which I do not know" -> "Which I do know"), 0.553.
+
+### 7.10 Results: S8 video-only LoRAs (2026-11-23)
+| run | seed 1 | seed 3 | seed 5 | mean | paired vs zero-shot | ApNet range / speed (real 0.401 / 2.41) |
+|---|---|---|---|---|---|---|
+| zero-shot | 0.314 | 0.519 | 0.488 | 0.440 | | 0.327 / 1.66 |
+| S8a all 841 clips, step 2000 | 0.380 | 0.556 | 0.486 | 0.474 | +0.066, +0.037, -0.002 | 0.481 / 2.28 |
+| S8b iPhone 359 clips, step 2000 | **0.204** | 0.375 | 0.412 | **0.330** | -0.110, -0.144, -0.076 | 0.454 / 2.26 |
+| S8a step 1000 / S8b step 1000 (seed 1 only) | 0.386 / 0.287 | | | | | 0.470 / 2.36, 0.449 / 2.26 |
+
+Every S8 LoRA makes the mouth move like the patient (ApNet speed 2.2-2.4 vs zero-shot 1.66, real 2.41: speed+ lead),
+which the zero-shot knobs never did. Only the iPhone-only set also reads better (consistent on all 3 seeds, mean -0.110,
+below the 0.147 rule). Mixing MacBook clips in (S8a) cancels it: hypothesis 4 (mixed devices) supported, hypothesis 3
+(TTS audio) not needed to explain it. Next: C3 = S8b LoRA + artic prompt + CRF 0 at seeds 1/3/5 (do the gains stack?).
+
+K1a one-stage at 3 seeds (2026-11-23): 0.246 / 0.342 / 0.278, mean **0.289** vs zero-shot 0.440 (paired -0.068, -0.177,
+-0.210): **passes the 7.9 lead rule (> 0.147)**, the first zero-shot knob to do so. Mouth motion unchanged (ApNet speed
+1.66, range 0.31), mouth 98 px: the gain is not articulation. Next: C2 = artic + CRF 0 + one-stage, and C4 = S8b iPhone
+LoRA + one-stage (the LoRA then runs only at 768, its training resolution: hypothesis 2), each at seeds 1/3/5.
+
+### 7.11 Results: combos and final comparison (S9 table, 2026-11-23)
+Full per-run table (all metrics, every run): `asr_aug/synvid/a24/results.md` (from `a24/collect.py`). Readability = mean
+per-clip WER capped at 1 (USR 2.0, heldout30, lower is better); 3 seeds each; paired = minus same-seed zero-shot.
+
+| config (3 seeds: 1 / 3 / 5) | readability | mean | paired diffs | rule (> 0.147) | ApNet range / speed | mouth px / scale |
+|---|---|---|---|---|---|---|
+| real heldout30 | | 0.231 | | | 0.401 / 2.41 | - / 0.306 |
+| zero-shot (G5 settings) | 0.314 / 0.519 / 0.488 | 0.440 | | | 0.327 / 1.66 | 118 / 0.372 |
+| K1a one-stage | 0.246 / 0.342 / 0.278 | 0.289 | -0.068 -0.177 -0.210 | lead | 0.314 / 1.66 | 101 / 0.414 |
+| S8b iPhone LoRA (two-stage) | 0.204 / 0.375 / 0.412 | 0.330 | -0.110 -0.144 -0.076 | no | 0.454 / 2.26 | 99 / 0.428 |
+| C3 S8b + artic + CRF 0 | 0.253 / 0.336 / 0.294 | 0.294 | -0.061 -0.183 -0.194 | no (0.146) | 0.482 / 2.54 | 127 / 0.335 |
+| C2 artic + CRF 0 + one-stage | 0.226 / 0.275 / 0.260 | 0.254 | -0.088 -0.244 -0.228 | lead | 0.423 / 2.09 | 153 / 0.284 |
+| **C4 S8b iPhone LoRA + one-stage** | 0.150 / 0.263 / 0.228 | **0.213** | -0.164 -0.256 -0.260 | **lead** | 0.373 / 1.89 | 99 / 0.445 |
+
+What the video work found (the meeting asked for understanding, not just WER):
+1. **Our processing is not the problem** (S1): devcrop and the judge mp4 keep contrast within ~4 %. The contrast gap was
+   the source device (MacBook vs iPhone, S2).
+2. **Seed noise dominated every earlier LTX comparison** (S4): zero-shot spans 0.31-0.52 over three seeds.
+3. **Timing is not what limits readability** (S3, K3): matching real pace (retime, DurationHead) leaves it unchanged.
+4. **Most sampler/guidance defaults are not hurting** (K2, K4, K5, K8, K9 all within noise); the prompt enhancer
+   rewrites the sentence (unusable); guide keyframes and the iPhone frames make it worse.
+5. **The two-stage pipeline is**: generating directly at 768 (one-stage) improves readability by ~0.15 with or without
+   the LoRA. Mouth motion does not change, so the gain is mouth detail lost in the 384 px first pass + 2x upsampler.
+6. **Fine-tuning fixes articulation** (S8): every LoRA moves ApNet range/speed to the patient's; only the iPhone-only set
+   also helps readability (mixed devices cancel it).
+7. **Best config: C4 = iPhone-only video LoRA + one-stage, 0.213** (real 0.231). C2 (no fine-tuning) 0.254.
+
+Caveats: (a) C2/C4 were chosen after seeing the other runs on the same 30 heldout30 sentences, so their numbers are
+optimistic (winner's curse); a confirmation on sentences never used for selection is needed before using them for WER.
+(b) Readability is the USR 2.0 judge's error on generated clips; a value below real does not mean the video is more
+real (C4's mouth moves slower than real: speed 1.89 vs 2.41). (c) One-stage costs ~2.3x the GPU time per clip
+(L40S: ~5 min vs ~2 min). GPU used for 7.6-7.11: 78 GPU-h of gates/judging (L40S) + 4.5 A100-h LoRA training.
+Videos: `/scratch/pa2753/synvid/a24/s9/sbs/<sid>_{crop96,raw}.mp4` + `index.md` (cluster only, patient frames).
+S9 videos (built 2026-11-23, `asr_aug/synvid/a24/s9_sbs.py`): 30 sentences x {crop96, raw}; tiles = real | zero-shot
+s1, s3 | K1a | S5 artic | S8a | S8b | C3 | C4 (seed 1), WER on each tile. Representative to watch first: `a_02` and `a_05`
+(zero-shot 0.40-1.00 -> C4 0.00), `a_13` (real 0.71, zero-shot s3 0.71, S8b/C4 0.00), `a_00` (zero-shot s3 1.00, C4
+0.00), `a_12` and `a_22` (hard for every run, real included).
+
+### 7.12 C4 confirmation on unused sentences (written 2026-11-23 before the runs; Preyansh: "Yes, confirm C4")
+Why: C4 (S8b iPhone LoRA step 2000 + one-stage) was chosen after seeing ~40 runs on the same 30 heldout30 sentences.
+Set `conf40` (`asr_aug/synvid/a24/conf_prep.py`, `/scratch/pa2753/synvid/a24/conf/`): 40 sentences from MacBook (s3,
+s3ov) pool clips, 3-12 words, not heldout30, not eval text (pool rule), never spoken in any iPhone clip (so S8b never saw
+the sentence or the clip), one clip per text, seed 20261124. Real reference = those 40 MacBook clips. First frames and
+lengths by the G5 rule (new seeded s3 templates, seed 20261125). Runs: zero-shot (G5 settings) and C4, seeds 1/3/5
+(failures retry seed+1), same judge and post-processing as 7.8. Pass rule fixed now: C4's 3-seed mean readability is
+lower than zero-shot's by > 0.147 (the 7.9 rule; noise SD taken from heldout30). Also reported: per-seed paired
+differences, C4 minus real, ApNet range/speed. No other config is run on conf40 unless C4 fails and the user asks.
+7.12 queue note (2026-11-24): after the Torch outage l40s_public had ~1,650 jobs pending (new-job estimate Nov 28). Each
+conf40 run was also submitted on `a100_tandon` (`torch_pr_60_tandon_advanced`) into `<run>_a100`; the first copy to start
+runs and its twin is cancelled. The same seed on A100 vs L40S may not give bit-identical noise, so a pair split across GPU
+types is slightly less paired; the GPU of each run is recorded in the summary.
+7.12 queue note 2 (2026-11-24 03:40): the l40s_public copies were cancelled and replaced with preemptible copies
+(`--comment="preemption=yes;requeue=true" --constraint="a100|h100|h200"`; C4 on `torch_pr_60_general`, zero-shot on
+`torch_pr_39_general` so both accounts' fair share is used) in the same `<run>` dirs. gate.sbatch resumes from the clips
+already made, so a preempted and requeued run loses at most one clip. The `_a100` twins stay; whichever starts first runs.
+BigPurple was not used (patient first frames would have to move). zero-shot seed 1 started on A100 at ~02:40.
+
+#### 7.12 result (2026-11-24 06:50): C4 confirmed (PASS)
+| seed | zero-shot | C4 | C4 - zero-shot | ApNet speed zs / C4 |
+|---|---|---|---|---|
+| 1 | 0.321 | 0.181 | -0.140 | 1.72 / 1.96 |
+| 3 | 0.532 | 0.203 | -0.328 | 1.61 / 1.88 |
+| 5 | 0.555 | 0.269 | -0.286 | 1.72 / 1.79 |
+| 3-seed mean | 0.469 | 0.218 | **-0.251** | |
+Rule (C4 lower by > 0.147): **PASS**. All 240 clips judged (40 per run, every sentence passed the speech check).
+Sentence level (mean over seeds): C4 better on 32/40 sentences, worse on 6, tied 2. Real reference (the 40 MacBook
+clips) = 0.158, so C4 is still 0.06 above real on these sentences (on heldout30 C4 was below real, 0.213 vs 0.231; that
+was the selection set). The conf40 gap (-0.251) is larger than heldout30's (-0.227), so no sign the C4 win was
+selection luck. Clips with WER <= the real clip's: zero-shot 17/13/12, C4 32/27/25 of 40.
+Where it ran: zero-shot s1, s5 on A100 (a100_tandon twins, ga040, ga009); zero-shot s3 and C4 s1/s3/s5 on preemptible
+H200 (pr_39/pr_60 general; each preempted 1-2 times and resumed from its clips, final nodes gh111/gh102/gh120/gh103).
+Pairs at seeds 1 and 5 are split across A100/H200, so those pairs are slightly less paired (7.12 note). Real reference on
+ga021/gl003. Table: `asr_aug/synvid/a24/conf_results.md`; clips cluster only at `/scratch/pa2753/synvid/a24/conf/`.
+Next step if wanted: use C4 (S8b iPhone LoRA step 2000 + one-stage) as the generator for the synthetic training-data run.
+7.12 videos (2026-11-24, `asr_aug/synvid/a24/conf_sbs.py`, CPU job 24425957 on cs621, 4 min): conf40 side-by-sides in
+`/scratch/pa2753/synvid/a24/conf/sbs/` (cluster only): per sentence `<sid>_crop96.mp4` (real | zero-shot s1/s3/s5 | C4
+s1/s3/s5, judge view), `<sid>_raw.mp4` (mouth at 256 px), `<sid>_full.mp4` (first-frame input | zero-shot s1 | C4 s1, whole
+768 frame), `index.md`, `contact.png`. Largest C4 gains: c_19, c_34, c_21, c_01; C4 worse: c_32, c_23, c_30, c_17.
+7.12 viewing copies (2026-11-24, Preyansh: "Copy 8, view, delete", then "Keep for now"): 20 side-by-side mp4s (patient
+frames) copied to the laptop scratchpad (`.../scratchpad/clips/`, not in the repo) by `asr_aug/synvid/a24/conf_pair.py`
+(real | C4 seed 1, face and mouth views; cluster copies in `/scratch/pa2753/synvid/a24/conf/pair/`). Delete when viewing ends.
+
+### 7.13 Next generation changes on top of C4 + two checks from viewing the clips (written 2026-11-24 before the runs; Preyansh: "continue with this")
+Preyansh, after watching real | C4 s1: (i) fine detail is still missing (e.g. moustache clarity), maybe irrelevant for
+lip-reading, needs confirming; (ii) the generated speaker starts speaking later than the real one, which may lower the
+measured mouth speed. Facts to start from: C4 sharpness (median Laplacian var of the 96 grey crop, gen/real) = 0.674 on
+conf40 s1; ApNet speed = 95th pct of mouth-opening velocity over the **whole clip** (g4.py `likeness`), so leading/trailing
+stillness can pull it down; C4 spw 0.554 vs real ~0.40.
+
+| # | item | what it tests | cost | read-out / rule |
+|---|---|---|---|---|
+| P1 | **Onset / pace audit** (CPU, `a24/pace13.py`): per clip lead (first active mouth frame), active span, tail, speed over the whole clip and **inside the active span only**, spw; also audio onset of the clip's own soundtrack (energy) to see whether the mouth lags the generated audio. conf40: real, zero-shot s1/3/5, C4 s1/3/5; heldout30: real, zero-shot, C4. | is C4's lower speed a late-start artefact or slower articulation? | ~0.5 h CPU | Late start confirmed if C4 lead - real lead > 0.2 s (median, paired). Slow articulation if active-span speed is still < real by > 10 %. |
+| P2 | **Detail test** (judge only): (a) blur the real conf40 judge crops (Gaussian) to C4's sharpness (ratio ~0.67) and to ~0.45, re-judge; (b) sharpen C4 s1 crops (unsharp mask) up to real sharpness, re-judge. | does fine detail (moustache, texture) change what USR 2.0 reads? | ~0.3 GPU-h | Detail irrelevant for the judge if (a) at 0.67 moves real readability by < 0.05 and (b) moves C4 by < 0.05. Caveat: answers for this judge only, not for a model trained on the clips. |
+| V1 | C4 + **iPhone first frames** (`a21/gate_iphone` items, S4b) | first frame from the same device as the LoRA data | 3 seeds x ~0.5 H200-h | vs C4 heldout30 (0.150 / 0.263 / 0.228, mean 0.213) |
+| V2 | C4 with **LoRA strength 1.25** | more of the LoRA's articulation | 3 seeds | same |
+| V3 | **Longer LoRA**: fresh S8b run to 4,000 steps (linear decay over 4,000; resuming the 2,000-step run would restart from lr ~0), gate step 3,000 and 4,000 with one-stage | articulation from more training | ~4.5 A100-h + 6 gates | same |
+| V4 | C4 + **video CFG 4.0** (K5 setting, one-stage) | guidance with the one-stage pipeline | 3 seeds | same; low expectation (K5 two-stage null) |
+
+Rules: every V run is on heldout30, seeds 1/3/5, paired vs C4. Readability can hardly improve by the 0.147 rule (C4 is
+already below real), so a V run is **better than C4** if its ApNet speed (active-span speed from P1 too) or sharpness
+moves toward real by > 10 % with readability not worse than C4 by > 0.147 (3-seed means). A better V is then confirmed
+on conf40 (3 seeds) against the existing C4 conf40 runs. If P1 confirms a late start, a fix (trim lead in post, or
+"starts speaking right away" in the prompt) is added here before it runs. Placement: H200/A100 preemptible + a100_tandon
+twins as in 7.12; CPU work on a preemptible CPU node.
+
+#### 7.13 P1 result: onset / pace (2026-11-24, `a24/pace13.py`, CPU job 24430955 on cs610; table `asr_aug/synvid/a24/pace13_results.md`)
+conf40 medians (heldout30 the same pattern): real clip 3.24 s, speech (soundtrack) starts at 0.04 s, mouth active 2.36 s,
+still tail 0.84 s. Generated clips are 3.88 s (our length rule), and **their own speech starts at ~0.6 s** (paired vs
+real +0.48 to +0.62 s, all 6 runs, zero-shot and C4 alike), then runs to the very end (tail 0.04-0.3 s). So Preyansh's
+"starts speaking late" is right, by ~0.5 s. But the late start does **not** explain the slow mouth: inside the active
+span only, C4's mouth speed is still 1.81-2.03 vs real 2.46 (paired -0.46 to -0.70); the span itself is ~1.0 s longer
+than real (spw 0.53-0.57 vs 0.39). The model stretches the sentence over the whole clip and articulates slower, after a
+~0.5 s pause. (The mouth-activity onset is barely later than real, +0.0-0.2 s, because the face already moves in the
+pause: mouth "lag" -0.2 to -0.5 s before the voice.) K3 (zero-shot, DurationHead, seed 1) had real s/word but speed 1.84,
+so shorter clips alone did not speed the mouth without a LoRA.
+Added before running (7.13 rule): **V5 = C4 + DurationHead auto-duration** (K3 setting, `A21_AUTO_DUR="1 10"`), seeds
+1/3/5 on heldout30: does the LoRA mouth speed up when the model picks a real-length clip? Same rules as V1-V4. A post-hoc
+lead trim is not run: it would move the start but not the speed, and the judge already ignores still frames (S3).
+
+#### 7.13 P2 result: fine detail does not matter to the judge (2026-11-24, `a24/detail13.py`, CPU 24431344 + judge 24431345; `asr_aug/synvid/a24/detail13_results.md`)
+On the 96x96 grey judge crops (conf40): blurring the real clips to C4's sharpness (ratio 0.69, Gaussian sigma 0.41 px)
+or to 0.45 changes real readability by -0.020 / -0.010 (0.158 -> 0.137 / 0.148); sharpening C4 seeds 1/3/5 up to real
+sharpness changes it by +0.014 / -0.006 / -0.030. All below the 0.05 rule: the missing fine detail (moustache, texture)
+is not what the USR 2.0 judge uses. Caveat (as planned): this is one zero-shot judge; a lip-reader trained on the clips
+could still learn from or be hurt by the texture difference. Sharpness is therefore dropped as a V criterion in practice
+(kept in the table); mouth speed is the open gap.
+
+### 7.14 Downstream WER screen with the improved generator (written 2026-11-24 before any job; Preyansh: "Yes, plan it")
+Question: do clips from the 7.11-7.13 generator lower the patient model's WER, where every earlier generated set did
+not (A21: zero-shot LTX arm `ltx` +22 and LoRA arm `ltxL` +40 in-home errors vs runs2 R, both "no change")? The design
+is the A21 step-3 screen unchanged, so the new arm is directly comparable with `ltx` / `ltxL` (same sentences, same
+trainer, same R, same reading rule). Only the generator differs.
+
+1. **Generator config, chosen once from the 7.13 V results, before any S100 clip is made:** the V run that 7.13 calls
+   "better" with the largest 3-seed ApNet speed (ties: lower readability); if none is better, C4 (S8b iPhone LoRA
+   step 2000 at 1.0 + one-stage + prefix `semg3person `). Recorded here with its numbers before generation. If the
+   pick needs a 4,000-step checkpoint or auto-duration, those settings are used as gated; if it is V1 (iPhone first
+   frames), the S100 first frames are redrawn by the S4b rule from iPhone `gen_train` clips with `random.Random(20261126)`
+   (one per sentence, no reuse); otherwise the existing `a21/S100gen` frames (s3 MacBook, seed 20261206) are reused.
+2. **Text S100:** the same 100 DailyDialog sentences as arms `ltx` / `ltxL` (`a21/S100gen/items.jsonl`; 3-10 words, all
+   words in the `a20_R_train` vocabulary, A18 leak rule against every eval transcript incl. the 193 in-home clips).
+   Prompt template and length rule as G5 (unless the pick is V5: DurationHead length).
+3. **Generation** (`a24/code/gate.sbatch` with `NOSCORE=1`, output `a24/s100/<arm>`): seed 1, seed 2 for sentences whose
+   whisper-large-v3 transcript of the generated audio is not an exact match; clip enters the arm if label-verified and its
+   devcrop npz has <= 5 % missing frames (`a21_post.py <dir> train <arm>` -> `a21/man/<arm>.jsonl`). Dropped sentences
+   are not replaced; count reported. Judge readability of the S100 clips reported (descriptive; no real reference exists).
+4. **Training:** `a21/code/a21_run.sbatch`, `RUNS=runs2 ARM=<arm>`, seeds 1-5: A20 arm-RS recipe, a20_R_train (570 unique
+   real clips) + the generated rows, 1,000 updates, decode WiSE 0.75 (1.0 descriptive), beam 10, CTC 0.1.
+5. **Readout** (`A21_RUNS=runs2 a21_score.py <arm>`): in-home 193 clips (primary; runs2 R = 598 errors over seeds 1-5) and
+   a19_s3_oov, a19_s3ov_test, a19_s3_test, a21_v34_test. Arm - R word errors summed over seeds 1-5, paired clip bootstrap
+   4,000 draws. **Promising** = in-home diff <= -25; **harm** = CI lower > 0; else no change. Also read against `ltx`
+   (+22) and `ltxL` (+40) descriptively.
+6. **Only if promising:** confirm with fresh seeds 6-15 for R and the arm (screen seeds excluded), commit = in-home CI
+   upper < 0 and no offline set worse (harm rule). Needs ~20 more training runs; started without asking (pre-registered
+   here). If not promising: reported, and the synthetic-video-for-WER question goes back to Preyansh (no further arms
+   without a go).
+Caveats written now: 100 clips is a small dose (18 % of the real clips); the screen detects about -25 errors on ~598,
+so a smaller real gain would read "no change". The generator was chosen on judge readability and mouth likeness, not on WER.
+Cost: generation ~3 H200-h, training 5 x ~25 min, scoring CPU; placement as 7.12 (preemptible a100|h100|h200).
+7.13/7.14 placement (2026-11-24 17:10, Preyansh: "If torch takes time use bigpurple"): Torch is progressing but
+preempting (V2 s1/s3 preempted after ~33 min; 3 jobs running, 9 V gates pending). A BigPurple fallback for **LTX
+generation only** is being set up (a100_short, 4x A100 80GB nodes, QOS cap 8 GPUs): LTX-2 checkout + uv env built on a
+BigPurple CPU node (job 30161941), the five one-stage model files relayed Torch -> laptop pipe -> BigPurple (no HF token
+there; ~4.5 MB/s per stream). Patient data that would move only when a job is switched: the 30 heldout30 first frames
+(or S100 frames) and the S8b LoRA weights (trained on patient clips). Raw generated clips are copied back to Torch, where
+gate.sbatch resumes (whisper check, devcrop, judge, score) so every result keeps the Torch scoring path.
+
+#### Device shake check (2026-11-24, Preyansh: "are iphone clips shaky and better quality than macbook?"; `a24/shake.py`, CPU job on cs602, `/scratch/pa2753/synvid/a24/shake/summary.md`)
+Mouth-centre motion from the devcrop landmarks of every pool clip, in mouth widths (medians over clips):
+s3 MacBook jitter 0.012/frame, drift 0.049; s3ov MacBook 0.013, 0.054; v34 iPhone 0.021, 0.069; real iPhone 15 Pro 0.040,
+0.108 (roll SD 0.8-1.3 deg everywhere). iPhone clips move ~1.6-3x more frame to frame (handheld phone and/or more head
+movement; speech jaw motion and landmark noise are in all four, and landmark noise should be lower on the larger iPhone
+mouths). Quality (7.6 S2): iPhone "real" has the largest mouths (274 px vs 137-152) and highest contrast (31 vs 23-26);
+v34 is close to MacBook; devcrop sharpness is similar across sources (178-226) and confounded with face size.
+
+#### 7.13 V results so far (2026-11-24 21:20; `a24/v_collect.py`, `/scratch/pa2753/synvid/a24/v/summary.md`; heldout30, seeds 1/3/5, paired vs C4)
+| run | readability (mean) | vs C4 | ApNet speed | spw | verdict |
+|---|---|---|---|---|---|
+| C4 | 0.213 | | 1.89 | 0.574 | reference |
+| V1 C4 + iPhone first frames | 0.542 | +0.328 | **0.89** | 0.598 | worse: the mouth barely moves from iPhone frames (zero-shot S4b was worse too) |
+| V2 LoRA strength 1.25 | 0.301 | +0.087 | 1.92 | 0.568 | no gain |
+| V4 video CFG 4.0 | 0.204 | -0.009 | 1.95 | 0.576 | no gain (same as C4) |
+| V5 DurationHead length | 0.347 | +0.133 | 2.01 | **0.429** | no gain: real pace, mouth +6 % only, readability worse |
+V1/V4 seeds 3/5 and V4 s1 were generated on BigPurple (A100) and checked/judged on Torch. V3 (4k LoRA steps 3000/4000)
+clips are generated on BigPurple; their copy to Torch is waiting for BigPurple to resolve again from the laptop.
+
+#### 7.13 V results final + 7.14 generator pick (2026-11-25, before any S100 clip; `a24/v_collect.py`)
+V3 clips (BigPurple A100 gen) were streamed BigPurple -> Torch directly (no laptop copy; laptop on Langone VPN + Torch via
+the public NYU gateway `gw.hpc.nyu.edu` ProxyJump), checked/judged on Torch (jobs 24515948-24516035, pr_39 preemptible),
+BigPurple copies deleted.
+| run | readability s1 / s3 / s5 | mean | vs C4 (paired mean) | sharp | speed | spw | verdict |
+|---|---|---|---|---|---|---|---|
+| C4 | 0.150 / 0.263 / 0.228 | 0.213 | | 0.70 | 1.89 | 0.574 | reference |
+| V3 4k LoRA step 3000 | 0.183 / 0.202 / 0.275 | 0.220 | +0.006 | 0.71 | 1.98 | 0.571 | no gain |
+| V3 4k LoRA step 4000 | 0.268 / 0.290 / 0.291 | 0.283 | +0.069 | 0.75 | 1.96 | 0.572 | no gain |
+(V1 / V2 / V4 / V5 as in the table above.) No V run reaches +10 % speed or sharpness, so none is "better": all seven
+generation changes leave speed 1.89-2.01 (real 2.41) and sharpness 0.67-0.75. Longer LoRA training does not help
+(step 4000 worse readability than step 2000/3000).
+**7.14 pick by the pre-registered rule: C4** = S8b iPhone LoRA `a24/s8/train_iphone/checkpoints/step_02000` at 1.0,
+one-stage, prefix `semg3person `, existing `a21/S100gen` items and frames (s3 MacBook, seed 20261206), G5 prompt and
+length rule. ARM name `c4s100`; launched with `a24/code/s100_submit.sh` (gen pr_60 preemptible, training pr_39).
+
+#### 7.14b Second screen arm V4 + what the screen model is (2026-11-25, Preyansh: "What about also trying v4?")
+- **Arm `v4s100`**: identical to `c4s100` except video CFG 4.0 (`--video-cfg-guidance-scale 4.0`), i.e. 7.13 V4
+  (heldout30 readability 0.204 vs C4 0.213, paired -0.009; speed 1.95 vs 1.89 - equal to C4 within seed noise). Same
+  S100 items/frames, seed 1 + retry seed 2, same training (seeds 1-5, runs2) and the same readout rules as 7.14 items 5-6,
+  each arm read against runs2 R separately (two arms: no multiplicity correction; a "promising" arm must still pass the
+  seeds 6-15 confirmation before anything is claimed). Launched in parallel with `c4s100`.
+- **Screen model (answer to "is it Tianyu's best model?"): no, same architecture, cheaper recipe.** Both arms fine-tune
+  USR 2.0 Huge visual-only (`models/usr2/vsr_huge_hr.pth`, public checkpoint) with Tianyu's v1.8 code
+  (`semg3_phone_v1.8_pa_20261105`), A20 arm-RS recipe: 570 unique real clips (`a20_R_train`) + generated rows, 1,000
+  updates, single seed per run, WiSE 0.75. Tianyu's deployed F1 v1.8 = same backbone, soup of 4 + WiSE 0.75 (+ Qwen chain);
+  in-home F1 alone 112 errors (10.04 %), chain 81. Our runs2 R averages 598 / 5 = ~120 errors per seed (~10.7 %), i.e.
+  close to his single model, so the screen measures the effect on a model of his kind; a confirmed gain would then be
+  retested in his full recipe (soup) before it counts for the deployed model.
+
+#### 7.15 Speed / late start status + dose increase (2026-11-25, Preyansh: "is the speed issue and the initial late start issue fixed? ... add increasing the number of generated clips for training")
+**Not fixed.** P1 (`a24/pace13_results.md`): generated mouth motion is spread over the whole clip (real: lead 0.08-0.12 s,
+active 2.4 s, tail 0.8 s; C4: lead 0.04-0.38, active 3.3-3.8, tail 0.04-0.3; spw 0.55 vs 0.39) and slower inside the
+active span (speed_act C4 1.8-2.0 vs real 2.5). None of V1-V5 moved speed by >= 10 % (best V5 2.01, readability worse).
+Note: the screen recipe already applies `--aug-speed 0.85,1.15`, which covers part of the gap but not all (C4/real ~0.78).
+Candidate fix, **not run without a go**: arm `c4rt` = the `c4s100` clips retimed after generation, no new generation:
+trim lead to the real median (0.1 s), resample the active span by real/gen speed_act per clip (~1.25x, capped 1.4x),
+keep a 0.3 s tail; then the same 5-seed screen. Cost: CPU retime + 5 x ~25 min training.
+
+**Dose increase (only after the 7.14 readout; pre-registered now):** the S100 dose is 100 generated vs 570 real clips
+(18 %). Known-word DailyDialog candidates that pass the A18 leak rule: 227 in total (`a21/prep_report.json`; 100 used).
+- Arm `<g>s227`: all 227 known-word sentences (100 existing clips + 127 new, same frame rule seed 20261206 continued),
+  generator = the best 7.14 arm (`c4` or `v4`). ~1 H200-h generation + 5 training runs.
+- Arm `<g>s570`: 1:1 with real: the 227 known-word + 343 new-word DailyDialog sentences (3-10 words, leak rule,
+  `random.Random(20261207)` from `other_candidates`; new words, so this also tests unseen-word coverage, the 16-error
+  ceiling in 4.1). ~3-4 H200-h generation + 5 training runs.
+Run rule: if both 7.14 arms read "harm", the dose ladder is not run (more of a harmful thing). If at least one is "no
+change" or "promising", run s227 then s570 with that generator, same readout rules; a dose effect (s570 < s227 < s100 in
+in-home errors) is reported descriptively.
+
+#### 7.15a Arm `c4rt` launched (2026-11-25, Preyansh: "Yes, run retime arm")
+Implementation `a24/retime.py` (+ `a24/rt_submit.sh`), fixed before the c4s100 clips exist: per clip, ApNet active span
+(pace13 threshold); f = clip(REAL / speed_act, 1.0, 1.4) with REAL = 2.508 (median real speed_act, heldout30 + conf40,
+`a24/pace13/pace13.json`); keep 3 frames (0.12 s) before the span, resample the span to round(len/f) frames by
+nearest-frame index (no blending), keep 8 frames (0.32 s) after it (last frame repeated if the clip ends sooner); every
+per-frame npz array indexed the same way. Training and readout exactly as 7.14 (seeds 1-5, runs2, vs R; also read
+against `c4s100` descriptively: c4rt - c4s100 is the effect of timing alone on the same clips).
+Dry run on the old `ltxL` clips (97, `a24/logs/rttest_ltxL_retime_summary.json`, test outputs deleted): median f 1.23,
+30/97 at the 1.4 cap; active span 3.12 -> 2.72 s; speed_act 2.03 -> 2.20 (real 2.51); spw 0.515 (real 0.39). So the
+retime closes about a third of the speed gap and part of the pace gap, not all of it; the trainer's own
+`--aug-speed 0.85,1.15` adds to it. Chain: retime CPU job after the c4s100 manifest job (24521706), then 5 trainings,
+then score.
+
+Note for the "silence at the end" question (Preyansh 2026-11-25: cut real-clip silence and regenerate, or guide the
+generation to stay silent at real duration): earlier results bear on both. (1) Generating shorter clips so speech fills
+real time was tested: A23a (generate at real length) readability 0.557 vs 0.371 for generate long + speed up post-hoc
+(7.7), and V5 DurationHead 0.347 vs C4 0.213 - squeezing the generation shrinks articulation. (2) Audio-driven LTX
+(real-like timing, spw 0.418) read 0.753 (killed). (3) Extra keyframe guides (K7, open-mouth frames at 1/3, 2/3) raised
+speed but worsened readability (0.416 / 0.388 vs 0.314). An end-of-clip closed-mouth guide at real duration is untested.
+
+### 7.16 Two goals, and the end-silence gate (written 2026-11-25 before the runs; Preyansh: "Yes, run end-guide gate";
+"We have two goals right now, one would be to generate accurate video itself, and the other would be the video which
+actually helps WER")
+**Goals, kept apart from here on.** Every synvid test names the goal it serves and is judged by that goal's measure.
+- **Goal 1, accurate video**: generated clips that look and move like the patient. Measures (heldout30 / conf40 vs real):
+  judge readability, sharpness, ApNet speed and speed_act, spw, lead / active / tail timing. Tests: V1-V5 (done), P1/P2
+  (done), the end-silence gate below.
+- **Goal 2, video that lowers WER**: generated clips that reduce in-home errors when added to training. Measure: the 7.14
+  screen (5 seeds vs runs2 R, promising <= -25, harm CI lower > 0, confirm seeds 6-15). Tests: `c4s100`, `v4s100`,
+  `c4rt` (running), dose ladder 7.15 (after readout). A goal-1 improvement only becomes a goal-2 arm through this screen.
+  Goal-1 gains need not give goal-2 gains (A23: real pace read worse; A18: readable clips gave little WER).
+
+**End-silence gate (goal 1).** Base = C4 (S8b iPhone LoRA step 2000 at 1.0, one-stage, prefix `semg3person `, MacBook
+`a21/gate` frames), items variant `endsil` (`a24/s5_items.py`):
+- length = real-like rule 8*ceil(25*(0.12 + 0.39*words + 0.8)/8)+1 frames (real median lead 0.12 s, 0.39 s/word, tail
+  0.8 s) instead of 0.45*words + 1 s;
+- one closed-mouth frame of the template clip (smallest inner-lip aperture in its last 0.8 s, same crop box as the first
+  frame) as a soft keyframe guide at the planned end of speech 8*ceil(25*(0.12 + 0.39*words)/8) and at the last frame;
+- prompt + "After the sentence, the person stops talking and keeps the lips closed."
+- two guide strengths, 0.6 (`es06`) and 1.0 (`es10`), seeds 1/3/5 each (6 x 30 clips, ~10 min each on H100/H200).
+Rule (`a24/es_collect.py`): **pass** if 3-seed median tail >= 0.5 s (real 0.76; C4 0.04-0.32) AND 3-seed mean spw
+<= 0.49 (halfway C4 0.574 -> real 0.398) AND mean readability - C4 <= +0.147 (the V rule). Speed, speed_act, sharpness,
+total length reported. Risk written now: squeezing speech into real time cut readability before (A23a 0.557, V5 0.347).
+If a strength passes (both: the one with lower readability), it becomes goal-2 arm `c4es100` (S100 items rebuilt with the
+same rule, same 7.14 chain) and is launched without asking; if neither passes, reported and closed.
+7.16 placement (2026-11-25 01:50, Preyansh: "you can use bigpurple if required"): the 6 Torch gate jobs sat on
+QOSMaxGRESPerUser (general accounts run under QOS gpu48 = 2 GPUs per user; the 2 S100 generations hold both, 15 trainings
+queue behind them; tandon accounts estimate a start 2026-11-26 or later). Torch jobs 24524168-73 cancelled while pending;
+generation moved to BigPurple a100_short (bp_es06_s{1,3,5} 30178438-40, bp_es10_s{1,3,5} 30178441-43; inputs moved:
+endsil items.jsonl + 30 closed-mouth guide PNGs per strength; first frames and LoRA s8b_s2000 were already there).
+Raw clips go BigPurple -> Torch directly, Torch resumes the gate (check, retry, devcrop, judge, score), BigPurple copy
+deleted. Training for the 7.14 screen stays on Torch (patient training data not moved).
+7.14 training placement (2026-11-25 02:10, Preyansh: "Yes, move training"): Torch general accounts allow 2 GPUs per user
+(QOS gpu48), so the 15 screen trainings (c4s100, v4s100, c4rt x seeds 1-5) also get BigPurple twins, first start wins
+per (arm, seed); the losing twin is cancelled before it writes anything. BigPurple copy of the recipe:
+`a24/bp_train.sbatch` (same trainer `v1/code/usr2_ft_v1.py`, Tianyu v1.8 USR2 code, recipe, WiSE 0.75, decode and
+roles as `a21_run.sbatch`). Env built on BigPurple with uv from the Torch `envs/usr2` pins (torch 2.4.1+cu121, PL 2.4.0;
+ibug face packages left out, crop pipeline only); USR 2.0 Huge checkpoint downloaded from its public Drive id, sha256
+42aef587...d318 identical to Torch. Patient data moved (with the OK above): the 1,013 crops the role files point at
+(train a20_R_train, val v0_val, eval roles incl. a20_home in-home and 250 of Tianyu's in-home crops), mirrored under
+`/gpfs/scratch/pa2753/synvid/mirror/<torch path>` and read via the trainer's DATA_REMAP; each arm's manifest + generated
+crops follow when the manifest exists. Results (a0.75 / a1.0 eval dirs) are copied back to Torch runs2 and scored there;
+the original afterok score jobs are replaced by score jobs submitted once all 5 seeds are present. GPU type already
+varied within runs2 R (a100/h100/h200/l40s), so A100 twins add no new confound.
+
+#### 7.16 result: end-silence gate FAILS (2026-11-25, `a24/es_collect.py`, `/scratch/pa2753/synvid/a24/v/endsil_summary.md`)
+| run | readability (s1/s3/s5) | mean | vs C4 | sharp | speed | spw | active (s) | tail (s) | speed_act | verdict |
+|---|---|---|---|---|---|---|---|---|---|---|
+| real heldout30 | | 0.231 | | 1 | 2.41 | 0.398 | 2.46 | 0.76 | 2.51 | |
+| C4 | 0.150 / 0.263 / 0.228 | 0.213 | | 0.70 | 1.89 | 0.574 | 3.65 | 0.04 | 1.92 | reference |
+| endsil 0.6 | 0.427 / 0.343 / 0.339 | 0.369 | +0.156 | 0.67 | 1.96 | 0.359 | 2.07 | 1.08 | 2.17 | fail (readability, by 0.009) |
+| endsil 1.0 | 0.510 / 0.386 / 0.480 | 0.459 | +0.245 | 0.67 | 2.00 | 0.353 | 2.03 | 1.20 | 2.25 | fail (readability) |
+Timing is fixed and overshoots: the generated clips now end speech early and stay silent (tail 1.1-1.2 s vs real 0.76;
+pace 0.35-0.36 s/word vs real 0.40; active span 2.0 s vs 2.5), and mouth speed inside speech rises 1.92 -> 2.17-2.25
+(real 2.51). But readability drops by 0.16-0.25: squeezing speech into a shorter span costs articulation again (as A23a,
+V5). Stronger guide = more squeeze = worse. By the pre-registered rule: closed, no `c4es100` arm. Not run (would need a
+go): a weaker or later end guide (e.g. strength 0.3, or end of speech at 0.45 s/word) to land on real timing without the
+overshoot; the overshoot suggests the guide pulls speech earlier than the planned frame.
+
+#### 7.15a result: `c4rt` (retimed C4 clips) reads HARM on in-home (2026-11-25, `a21/score_runs2_c4rt.json`, score job 24549966)
+Arm - runs2 R, word errors summed over seeds 1-5, paired clip bootstrap 95 % CI (WiSE 0.75 = primary; 1.0 descriptive):
+| set | R | c4rt | diff | CI | reading | (WiSE 1.0: diff, CI) |
+|---|---|---|---|---|---|---|
+| a20_home (in-home, primary) | 598 | 636 | **+38** | [4, 74] | **harm** | -5 [-47, 35] |
+| a19_s3_oov | 40 | 39 | -1 | [-18, 13] | no change | +1 |
+| a19_s3ov_test | 136 | 138 | +2 | [-23, 27] | no change | -4 |
+| a19_s3_test | 5 | 5 | 0 | | no change | 0 |
+| a21_v34_test (iPhone) | 120 | 102 | -18 | [-31, -6] | (CI below 0) | +4 [-14, 25] |
+Per seed in-home: R 120/124/120/123/111, c4rt 134/123/127/124/128. Trainings: all 5 on Torch (twins cancelled).
+Read with c4s100 (same clips, not retimed) when it lands: c4rt - c4s100 is the timing effect alone. The v34 gain at
+WiSE 0.75 does not hold at 1.0, so it is not read as real.
+
+#### 7.14 result: `c4s100` reads HARM on in-home (2026-11-25, `a21/score_runs2_c4s100.json`, score job 24550056)
+| set | R | c4s100 | diff | CI | reading | (WiSE 1.0: diff, CI) |
+|---|---|---|---|---|---|---|
+| a20_home (in-home, primary) | 598 | 633 | **+35** | [2, 72] | **harm** | -2 [-51, 48] |
+| a19_s3_oov | 40 | 40 | 0 | [-12, 10] | no change | +3 |
+| a19_s3ov_test | 136 | 136 | 0 | [-25, 21] | no change | +6 |
+| a19_s3_test | 5 | 5 | 0 | | no change | 0 |
+| a21_v34_test | 120 | 115 | -5 | [-18, 6] | no change | -3 |
+Per seed in-home: c4s100 136/117/124/129/127 (R 120/124/120/123/111). Seeds 2-4 trained on BigPurple A100, 1 and 5 on
+Torch. **Timing alone (c4rt - c4s100) = +3 in-home: retiming neither helps nor hurts.** The best generator so far (C4)
+still adds ~35 in-home errors at WiSE 0.75 (earlier arms: zero-shot `ltx` +22, LoRA `ltxL` +40, both "no change").
+At WiSE 1.0 every arm sits at R's level (~640), i.e. the generated rows remove the benefit WiSE 0.75 gives R
+(643 -> 598), they do not add errors on top of the plain fine-tune.
+
+#### 7.14b result: `v4s100` and the three-arm readout (2026-11-25, `a21/score_runs2_v4s100.json`, score job 24553169)
+| set | R | v4s100 | diff | CI | reading | (WiSE 1.0: diff, CI) |
+|---|---|---|---|---|---|---|
+| a20_home (in-home, primary) | 598 | 638 | **+40** | [0, 83] | no change (CI lower = 0, the edge of harm) | -14 [-56, 26] |
+| a19_s3_oov | 40 | 38 | -2 | [-12, 8] | no change | +5 |
+| a19_s3ov_test | 136 | 125 | -11 | [-37, 9] | no change | -9 |
+| a19_s3_test | 5 | 5 | 0 | | no change | 0 |
+| a21_v34_test | 120 | 106 | -14 | [-28, -2] | (CI below 0) | -7 [-28, 14] |
+Per seed in-home: v4s100 126/128/127/129/128. **All three goal-2 arms add 35-40 in-home errors at WiSE 0.75** (c4s100
++35 harm, c4rt +38 harm, v4s100 +40 no change by a hair); none is promising; at WiSE 1.0 all are at R's level. The
+offline sets do not move; v34 (iPhone) drifts down in every arm at 0.75 (-5 to -18) but not consistently at 1.0.
+Dose-ladder rule (7.15): it runs if at least one arm is not "harm" - v4s100 qualifies only because its CI lower bound is
+exactly 0, with the largest point estimate (+40). Running it would follow the letter, not the intent ("more of a
+harmful thing"), so the ladder is held for Preyansh's decision (7.14 item 6: not promising -> the question goes back).
+
+### 7.17 Dose ladder with V4 (written 2026-11-25 before generation; Preyansh: "Run larger batch", after the 7.14b readout)
+Goal 2. Generator = V4 (C4 + video CFG 4.0, i.e. `--lora a24/s8/train_iphone/.../step_02000 1.0
+--video-cfg-guidance-scale 4.0`, one-stage, prefix `semg3person `), the only 7.14 arm not read as harm.
+- **Text** (`a24/dose_prep.py`, reproduces `a21_prep.py` exactly and asserts known[:100] == S100): K127 = the other
+  127 known-word DailyDialog sentences (all words in the a20_R_train vocabulary; 227 in total); N343 =
+  random.Random(20261207).sample of the sentences with at least one new word (same 3-10 words + A18 leak rule).
+- **Items**: as `a21_gate_prep.py S100` (same prompt, 0.45 s/word + 1 s, first frame = frame 0 of a MacBook s3
+  a20_R_train clip, mouth-centred 768 px); templates = the 217 candidates shuffled with random.Random(20261208),
+  round-robin (each used 2-3 times). 470 new items in 8 interleaved chunks `a24/dose/items_c0..7`.
+- **Generation**: `gate.sbatch` NOSCORE=1 per chunk (seed 1, whisper check, retry seed 2, devcrop), Torch preemptible
+  a100|h100|h200; manifests per chunk via `a21_post.py train`, merged by `a24/dose_merge.py`:
+  `v4s227` = v4s100's 97 rows + K rows; `v4s570` = v4s227 + N rows (sentences failing the whisper check are dropped,
+  not replaced; counts reported).
+- **Training / readout**: as 7.14 (a21 recipe, runs2, seeds 1-5, Torch + BigPurple twins, first start wins), each arm vs
+  runs2 R with the 7.14 rules (promising <= -25 in-home, harm = CI lower > 0); s227 - v4s100 and s570 - s227 reported
+  descriptively as the dose effect. Both arms run in parallel (generation shared).
+- Written now: the prior is poor (all three 100-clip arms +35-40 in-home at WiSE 0.75); a dose that makes it worse is a
+  clear answer too. If s570 is promising, seeds 6-15 confirm (7.14 item 6).
+
+### 7.18 Tianyu's split and recipe as the base for every arm: real-clip control + synthetic on top (written 2026-11-25 before any training job; Preyansh: "Run both tests", then "can we keep the train/val/test splits same as tianyu so that there is no difference due to that. On top of that we can add more and more synthetic clips if required")
+Why: the 7.14 screen (R) differs from Tianyu's delivered F1 v1.8 in the split (60 v0_val clips taken out of training,
+v0_val instead of val65), seeds (one seed vs a soup of 4) and decoding (no Qwen re-rank); code, starting checkpoint
+(same 7.6 GB file), augmentation and schedule were already his. R vs R+synthetic shared all of that, so the +35-40 was
+the synthetic rows in that recipe; whether it holds in his full recipe is open. From now on every arm uses his split.
+- **Split (`a25/code/a25_prep.py`, roles in `a25/split/roles`)**: Tianyu `s3deliver` roles, same rows and order:
+  `t_s3_train` 240, `t_s3ov_train` 262, `t_real_all` (117 real phone clips minus any without a crop; count reported),
+  `t_val65` (dc_s3_val 30 + dc_s3ov_val 35) for checkpoint choice. Video = our re-crops with his `devcrop.py` (his
+  crop files are not readable to us); val65 re-cropped now (65 clips). Tests: in-home 193 / 1,116 words (primary, his
+  `dc_home_all`), test53, OOV50, test30, v3.4 test57. His 3-fold real-clip CV is not repeated (real clips are training).
+- **Recipe (`a25_t.sbatch`)**: his `s3d_ft.sbatch` + final_real4_augall flags exactly: `--train-role t_s3_train
+  --extra-train-roles t_s3ov_train t_real_all*4`, 1,000 updates, accum 4, lr 2e-5, warmup 100, augall
+  (speed 0.85-1.15, trunc 0.3, affine 4,3,0.05, photo, video-aug), val65, seeds 1, 3, 7, 42. Extra rows (x1) by
+  `--extra-train-jsonl`. Per seed: WiSE 0.75 and 1.0 evals. Soup (`a25_soup.sbatch`, his `s3d_soup.sbatch`): uniform
+  average of the 4 seeds, then WiSE 0.75 (= the delivered F1 recipe) and 1.0. Beam 10, CTC 0.1, n-best 20 kept.
+- **Chain (`a25_chain.py`)**: v1.8 re-rank on the in-home n-best: first 10 distinct candidates, vsr + 0.5 * Qwen2.5-0.5B
+  (rev 060db649, fp32) lm(c | App context <= 45 words), text built with his `home_lm.py` code. No in-beam word fusion
+  (optional on the phone), so the reference is F1 + this re-rank on F1's plain beam n-best (from his files), not 81.
+  Validation: our LM scores vs his `lm/F1_c01b10_v3` (max |diff| reported); F1 re-rank errors with his vs our scores
+  must agree within 2.
+- **Arms** (4 seeds each):
+  - `T0` = his recipe, no extra rows (the base; reproduction check).
+  - `T1` = T0 + v4s100 (97 V4 synthetic clips, the 7.14b arm) - the synthetic question in his pipeline.
+  - `TR97` = T0 + 97 real v3.4 phone clips (random.Random(20261209) from the eligible ones) - positive control: what
+    97 extra real clips of new sentences do. Eligible = t2m2 pool v3.4 clips whose text is not in any test / val role
+    or the T training text, one clip per text.
+  - `TRall` = T0 + all eligible v3.4 clips (real-data dose).
+  Caveat: v3.4 was recorded on the phone on 2026-10-28, the same day as many in-home clips, while the synthetic first
+  frames are MacBook s3 frames; the v3.4 test57 is not a clean read for TR arms (same session).
+- **Readout** (arm - T0, in-home word errors, paired bootstrap over clips, 10k):
+  1. per seed at WiSE 0.75, summed over the 4 paired seeds (as 7.14);
+  2. soup + WiSE 0.75 alone; 3. soup + WiSE 0.75 + chain (**primary for the deployed system**).
+  help = CI upper < 0; harm = CI lower > 0; else no change. Offline sets reported, same rule.
+- **Reproduction gate**: T0 soup alone on in-home within 112 +- 12 errors (F1 = 112). If it fails, stop and report
+  before reading any arm.
+- **Interpretation**: TR97 helps and T1 does not -> the generated video, not the pipeline, is the problem. TR97 does
+  not help either -> 97 clips are below what the test can see; the dose ladder is the next step.
+- **Dose ladder (7.17) moves onto this base.** Generation of the 470 V4 items starts now (Torch, no training; the 7.17
+  R-split training section is dropped). T + v4s227 and T + v4s570 train (seeds 1, 3, 7, 42, same readout) unless T1
+  is harm in both readout 1 and readout 3.
+- **Also, descriptive (0 training)**: the chain applied to the 7.14 screen runs (R, c4s100, c4rt, v4s100; runs2 seeds
+  1-5, WiSE 0.75) - does the +35-40 survive re-ranking.
+- **Placement / cost**: T0 + T1 on BigPurple (8 GPUs at once, one wave; soup there), TR97 + TRall on Torch preemptible
+  (soup there); the chain runs on Torch. 16 trainings + 4 soups + chain jobs, ~30 GPU-h.
+- **Chain validation (2026-11-25, before any a25 result)**: on F1's plain n-best (112 errors) the re-rank gives 85 with
+  Tianyu's LM scores; ours in fp32 gave 89 (|lm diff| mean 0.13, max 1.9: fails the +-2 rule), in bf16 85 (= his; his
+  `home_lm.py` scores in bf16 on GPU). Change: the chain uses bf16 (`a25_chain.sbatch` default). 85, not 81, is the
+  no-fusion reference. Screen runs re-ranked in fp32 first (descriptive): R 474 (seeds 1-5) vs c4s100 495, c4rt 516,
+  v4s100 493; redone in bf16 for the readout.
+
+### 7.18 Result (2026-11-25, `a25/score.json`, job 24603502)
+**Reproduction gate PASS**: T0 soup + WiSE 0.75, model alone: in-home 117 (F1 112), OOV50 8/228 (F1 8/228), test53
+24/346. With the re-rank: T0 93 (F1 plain + same re-rank: 85).
+In-home word errors, arm - T0 [95 % CI], 1,116 words (per seed = sum of seeds 1/3/7/42):
+
+| arm | per seed a0.75 | soup a0.75 | **soup a0.75 + chain (primary)** |
+|---|---|---|---|
+| T0 | 488 | 117 | **93** |
+| T1 = +97 synthetic (v4s100) | +29 [-5, 64] no change | +3 [-8, 14] no change | **+0 [-9, 9] no change** (93) |
+| TR97 = +97 real v3.4 | +40 [9, 71] harm | +1 [-9, 9] no change | **+2 [-6, 9] no change** (95) |
+| TRall = +296 real v3.4 | +9 [-36, 53] no change | -1 [-16, 14] no change | **-3 [-18, 11] no change** (90) |
+
+- **Synthetic is neutral in Tianyu's pipeline**: 0 errors difference after the soup and the re-rank. The 7.14 "+35-40"
+  was a per-seed single-model effect, and the same per-seed readout calls 97 *real* clips harm (+40).
+- **The positive control does not help either**: 97 or 296 real phone clips of new sentences do not move in-home
+  errors after the soup (+1, -1) or the chain (+2, -3). At this scale the in-home test cannot see a gain from new
+  sentences, real or generated, so 97 synthetic clips could not have shown one.
+- Screen runs re-ranked (bf16, seeds 1-5 vs R 474): c4s100 +25 [-6, 55], c4rt +42 [11, 76] harm, v4s100 +17
+  [-23, 60] - the re-rank shrinks but does not remove the single-model gap.
+- Per-seed variance: T0 seeds 119-124; every arm with extra x1 rows spreads 115-138 (val65 picks steps 400-1000).
+  Single-model readouts are not reliable for this question; the soup is what is deployed.
+- **Dose ladder (7.17 on this base)**: T1 is not harm in readout 1 or 3, so T + v4s227 and T + v4s570 train
+  (seeds 1/3/7/42, BigPurple, same readout) when generation finishes. Caveat written now: TRall (296 real) shows no
+  gain, so a gain from 570 generated clips is unlikely; the ladder tests dose, not the 97-clip question.
+- Dose generation done 2026-11-25 14:20: 435 of 470 new items passed the whisper check (8 chunks, 53-57 each).
+  Arms: `v4s227` = 219 rows (97 + 122 known-word), `v4s570` = 532 rows (+ 313 new-word); names kept from 7.17.
+  (Merge job first failed: `dose_merge.py` was not synced to Torch; rerun 24611371.)
+
+### 7.18 Dose-ladder result (2026-11-25, `a25/score.json`, job 24627310)
+In-home word errors, arm - T0 [95 % CI] (T0: per seed 488, soup 117, soup + chain 93):
+
+| arm (synthetic rows) | per seed a0.75 | soup a0.75 | **soup a0.75 + chain (primary)** |
+|---|---|---|---|
+| v4s100 (97) | +29 [-5, 64] | +3 [-8, 14] | **+0 [-9, 9]** |
+| v4s227 (219) | +29 [-8, 69] | +11 [0, 23] | **+9 [-7, 27]** no change |
+| v4s570 (532) | +51 [4, 101] harm | +15 [3, 28] harm | **+7 [-11, 26]** no change |
+
+Offline sets: no change for either arm (test53 +1 / +4, OOV50 +2 / 0, v3.4 test +3 / +3).
+**Reading: more generated clips make the model worse, not better** (soup 117 -> 120 -> 128 -> 132 with 0 / 97 / 219 /
+532 clips; per-seed spread of v4s570 is tight, 133-138, so it is not seed noise). The re-rank hides part of it (no
+change at the primary readout), but nothing points to a gain at any dose; 296 real phone clips also gave none (TRall).
+Goal 2 (synthetic video that helps WER) has no positive result on Tianyu's pipeline with the current generator.
+
+### 7.19 Last synthetic test: pre-train on synthetic, then Tianyu's recipe (written 2026-11-25 before any job; Preyansh: "yes" to "Pre-train on the 532 synthetic clips, then fine-tune with Tianyu's recipe, with a control that has the same number of updates")
+Why: mixing generated clips into training does not help at any dose (7.18). A pre-train stage can teach new
+word-to-lip mappings and then let the real-data fine-tune remove the generated-video look. Old P arm (A20 split) was
+-17 [-75, 37] with no matched control. This is the clean version; if it is not "help", goal 2 closes.
+- **Arms** (`a25/code/a25_p.sbatch`, Tianyu split, seeds 1/3/7/42; stage 2 = the 7.18 recipe exactly from a stage-1
+  checkpoint, 1,000 updates, val65, WiSE with the released USR 2.0; soup + WiSE 0.75 by `a25_soup.sbatch`):
+  - `PS`: stage 1 = the 532 V4 synthetic clips only (role `t_syn570` = `a25/man/v4s570.jsonl`), same flags, 1,000
+    updates, checkpoint on val65 -> stage 2. **The arm Preyansh asked for.**
+  - `PM`: stage 1 = the existing 7.18 v4s570 run (T train + 532 synthetic) -> stage 2 (secondary).
+  - `PC`: stage 1 = the existing 7.18 T0 run (T train only) -> stage 2. **Matched control** (2,000 updates in total,
+    like PS and PM).
+- **Readout** (`A25_BASE=PC a25_score.py PS PM`): arm - PC in-home, the three 7.18 readouts (per seed a0.75, soup
+  a0.75, soup a0.75 + chain); **primary = PS - PC, soup + chain**. help = CI upper < 0, harm = CI lower > 0, else no
+  change; offline sets reported. PC - T0 descriptive (what 1,000 more real updates do).
+- **Decision**: PS "help" at the primary readout -> confirm with seeds 11/13/17/19 before anything else. Otherwise
+  goal 2 (synthetic video for WER) closes; goal 1 continues only if Preyansh wants it for its own sake.
+- **Placement**: BigPurple (stage-1 checkpoints of T0 and v4s570 are there; 12 trainings + 3 soups, ~10 GPU-h,
+  ~2.5 h wall on 8 GPUs); chain + score on Torch as 7.18.
+
+#### 7.19 result: PS reads NO CHANGE at the primary readout; goal 2 closes (2026-11-25, score job 24657024, `a25/logs/a25_score_p_24657024.out`)
+Reproduction gate PASS (T0 soup in-home 117, F1 112). Arm - PC, in-home word errors [95 % CI], paired clip bootstrap:
+
+| arm | per seed a0.75 (sum of 4) | soup a0.75 | soup a1.0 | soup a0.75 + chain |
+|---|---|---|---|---|
+| PC (control) | 491 | 125 | 113 | 91 |
+| `PS` synthetic-only stage 1 | +11 [-22, 46] | -4 [-12, 4] | +16 [0, 32] | **+1 [-12, 15] (primary: no change)** |
+| `PM` T + synthetic stage 1 | -33 [-70, 1] | -11 [-22, -1] (help) | -8 [-24, 5] | -5 [-16, 5] |
+
+PC - T0 (what 1,000 more real updates do, descriptive): per seed +3 [-29, 34], soup +8 [-3, 19], chain -2 [-14, 9].
+- **Decision (as pre-registered): goal 2 (generated video for WER) closes.** PM's soup a0.75 -11 is one of 10 secondary
+  readouts (2 arms x 5), its CI upper is -1, and it does not carry through the chain (-5 [-16, 5]); not confirmed, no
+  follow-up unless Preyansh asks.
+
+### 7.20 Two last goal-1 checks on C4 (written 2026-11-25 before any job; Preyansh: "run both untested checks")
+Goal 1 only. Both runs = C4 settings (S8b iPhone LoRA step 2000 at 1.0, one-stage, prefix `semg3person `, G5 length rule,
+default guidance) with one change, heldout30, seeds 1/3/5 (failures retry seed+1), judged as 7.8, paired vs C4
+(0.150 / 0.263 / 0.228, mean 0.213).
+- **V6 iPhone first frames with a MacBook-sized face.** Found while planning: the V1 / S4b items (`a21/gate_iphone`) used
+  only `real` (iPhone 15 Pro) templates, because their filter kept a20_R_train clips and v34 is not in it. Face size in
+  the 768 frame, K = 768 / (crop side x devcrop affine scale): MacBook gate median 2.265 (p10-p90 2.17-2.33); V1 3.52
+  (1.55x). v34 iPhone clips at the same full-width crop give 1.03x (median). Items `a24/items/v6iphone`
+  (`a24/code/v6_items.py`, CPU job): the `a21/gate` items with only the first frame replaced. Template = v34 pool clip
+  with role gen_train and text not in heldout30 (289 candidates), `random.Random(20261205).sample` of 30; frame 0, square
+  centred on the mouth (inverse devcrop affine, as a21_gate_prep), side = min(min(W, H), 768 / (2.265 x scale)); per-item
+  face ratio (K / 2.265) reported. The LoRA saw these v34 clips in training, as V1's templates.
+- **V7 articulation prompt on C4.** Items `a24/items/artic` (MacBook gate frames; "at a calm, natural pace" -> "with
+  large, clearly visible mouth movements, articulating every word"; zero-shot S5 artic 3-seed 0.362 vs 0.440, never run
+  with the LoRA + one-stage).
+- **Rule (7.13, unchanged, `a24/v_collect.py`):** better than C4 if the 3-seed mean ApNet speed or sharpness rises by
+  >= 10 % and mean readability is not worse than C4's by > 0.147. Also reported: readability lower than C4 by > 0.147.
+  A better run is confirmed on conf40 (3 seeds, vs the existing C4 conf40 runs) before any goal-2 use; goal-2 use needs a go.
+- **Placement:** Torch preemptible `a100|h100|h200|l40s`, V6 on torch_pr_39_general (LevelFS 0.24), V7 on
+  torch_pr_60_general (0.13); items job on a CPU node. ~6 runs x 1-2.5 GPU-h.
+- Launched 2026-11-25 19:20: items job 24652220 (cs607, done): 30 items from 289 candidates, face ratio median 1.05
+  (range 1.00-1.12; 29 of 30 at the full 1080 width, i.e. v34 faces are at most 12 % larger than MacBook, vs 1.55 in
+  V1). Gates V6 24652240 / 24652243 / 24652247 (pr_39), V7 24652241 / 24652244 / 24652248 (pr_60), seeds 1 / 3 / 5.
+
+#### 7.20 result (2026-11-25 22:21, `a24/v_collect.py` -> `a24/v/summary.md`; heldout30, 29/29/29 clips kept per seed)
+
+| run | readability s1 / s3 / s5 | mean | vs C4 (paired, per seed) | sharp | speed | s / word | verdict (7.13 rule) |
+|---|---|---|---|---|---|---|---|
+| C4 (reference) | 0.150 / 0.263 / 0.228 | 0.213 | — | 0.70 | 1.89 | 0.574 | — |
+| V6 v34 iPhone frames, MacBook-sized face | 0.276 / 0.310 / 0.356 | 0.314 | +0.126 / +0.048 / +0.128 (+0.100) | 0.53 | 1.84 | 0.576 | no gain |
+| V7 "large, clearly visible mouth movements" prompt | 0.243 / 0.279 / 0.191 | 0.237 | +0.093 / +0.016 / -0.037 (+0.024) | 0.75 | **2.38** | 0.600 | **better** (speed +26 %) |
+
+Real heldout30: readability 0.231, speed 2.41, s / word ~0.40.
+- **V6**: matching the face size does not rescue iPhone first frames: worse on every seed (+0.100), sharper-looking
+  source but lower sharpness ratio (0.53) and no faster mouth. The V1 failure was not only face size; MacBook first
+  frames stay the best source for this LoRA. Bears on any in-home first-frame test (in-home faces are iPhone, ~1.3x
+  MacBook size even at full width).
+- **V7**: mouth speed 2.38, about the patient's 2.41, at a small readability cost (0.237 vs C4 0.213; real 0.231).
+  Seconds per word do not improve (0.600 vs 0.574): the mouth moves faster and wider, but the sentence is still spread
+  over the whole clip. By the 7.20 rule, V7 must be confirmed on conf40 (3 seeds vs the existing C4 conf40 runs)
+  before any use; goal 2 is closed (7.19), so the confirmation is goal-1 work and waits for Preyansh.
+
+#### 7.20b V7 confirmation on conf40 (written 2026-11-26 before any job; Preyansh: "Yes, confirm V7")
+- Items `a24/items/conf_artic` = `a24/conf/gate` (40 sentences outside C4's training, one MacBook first frame each) with
+  the V7 prompt change only (`s5_items.py ... artic`). Runs `a24/conf/v7_s{1,3,5}`, C4 settings (S8b step 2000 at 1.0,
+  one-stage, prefix `semg3person `). Paired vs the existing `a24/conf/c4_s{1,3,5}` (or their `_a100` twins).
+- Rule (7.13, unchanged): confirmed if the 3-seed mean ApNet speed or sharpness is >= 10 % above C4's on conf40 and mean
+  readability is not worse than C4's by > 0.147. Also reported: per-seed readability difference, s / word, real 0.158.
+- Placement: Torch, account `torch_pr_39_tandon_advanced` (LevelFS 25.9 vs 0.26 / 0.12 for the general accounts),
+  partitions `a100_tandon,h100_tandon` (no B200), 9 h limit; collector `a24/v7_conf_collect.py`.
+- Submitted 2026-11-26 05:54: jobs 24715891 / 24715892 / 24715893 (seeds 1 / 3 / 5), PENDING (Priority); both tandon
+  partitions full (15/15 H100, 43/43 A100 nodes allocated, 541 jobs pending).
+- Queue rule (Preyansh 2026-11-26: "Yes, after 1 h"): if a seed is still pending at ~06:55, add a preemptible twin
+  (`--comment="preemption=yes;requeue=true" --constraint="a100|h100|h200"`, general account picked by fairshare, no B200)
+  into `a24/conf/v7_s{s}_pre`; the first copy of each seed to start runs and its twin is cancelled before it writes clips.
+  The collector reads `v7_s{s}`, `_a100` or `_pre`. Same settings, so only the GPU type can differ (as in 7.12).
+- 06:55 all three still pending -> twins submitted 06:57 on `torch_pr_39_general` (LevelFS 0.27 vs pr_60 0.12):
+  24719959 / 24719960 / 24719961 (`a24_conf_v7_s{1,3,5}_pre`). Watcher cancels the pending twin of whichever copy of a
+  seed starts first (tandon copy kept if both start in the same poll).
+
+#### 7.20b result (2026-11-26 09:01, `a24/v7_conf_collect.py` -> `a24/conf/v7_summary.md`; conf40, 40/40 clips judged per run)
+Twins 24719959-61 started 07:31 on H200 gh115 (no preemption, 1 h 27 min each); tandon copies cancelled. C4 baseline =
+`a24/conf/c4_s{1,3,5}` (2026-11-24, preemptible H200, 7.12), so both arms ran on H200.
+
+| seed | readability C4 / V7 | V7 - C4 | sharp C4 / V7 | speed C4 / V7 | s / word C4 / V7 |
+|---|---|---|---|---|---|
+| 1 | 0.181 / 0.131 | -0.051 | 0.67 / 0.72 | 1.96 / 2.45 | 0.554 / 0.594 |
+| 3 | 0.203 / 0.284 | +0.081 | 0.64 / 0.68 | 1.88 / 2.51 | 0.528 / 0.587 |
+| 5 | 0.269 / 0.167 | -0.103 | 0.78 / 0.85 | 1.79 / 2.50 | 0.566 / 0.607 |
+| mean | 0.218 / 0.194 | **-0.024** | 0.70 / 0.75 (+8 %) | 1.88 / **2.49 (+33 %)** | 0.549 / 0.596 |
+
+Real conf40: readability 0.158, speed 2.29, s / word 0.394.
+- **Rule 7.13: CONFIRMED** (speed +33 % >= 10 %; readability not worse, -0.024 within 0.147). Speed is up on every seed
+  (+0.49 to +0.71); readability differences go both ways by seed (-0.103 to +0.081), so readability is unchanged within
+  seed noise (heldout30 +0.024, conf40 -0.024). V7 mouth speed is now near real (2.49 vs 2.29; C4 1.88).
+- Unchanged: seconds per word (0.596 vs C4 0.549, real 0.394): the sentence still fills the whole clip.
+- V7 replaces C4 as the goal-1 generator setting. Goal 2 stays closed (7.19); any V7 training test needs a go.
+
+Report page (2026-11-25, Preyansh: "Embed videos"): a private claude.ai report artifact answering the nine review questions
+holds 4 patient side-by-side videos, copied from the cluster: `a24/conf/pair/c_19_{real,mouth_real}_c4s1.mp4` (real |
+C4, conf40) and `a24/report/speed_a_06_V5auto-duration_s1{,_mouth}.mp4` (real | C4 | V5 on one heldout30 sentence: speed
+2.90 / 2.08 / 2.77, all WER 0; picked by `a24/speed_pair.py`). Laptop copies are in the session scratchpad
+(`report_videos/`), not in the repo. 2026-11-25 (Preyansh: "can you add the sentences spoken in the videos also to the artifact"): the two sentences of these videos (conf40 c_19, heldout30 a_06) are now on the page; no other sentence text. Report v9 (2026-11-25, Preyansh: "Add a video where the mouth speed/length/start time of generated clip is close to the real one but WER is bad"): 2 more videos, `a24/report/timing_bad_a_09_endsil06_s1{,_mouth}.mp4` (real | endsil 0.6 s1, heldout30 a_09; speed 2.36 vs 2.35, start 0.04 vs 0.08 s, speech 1.52 vs 1.80 s, length 2.60 vs 2.84 s; judge WER 0.50 vs real 0.00), picked by `a24/timing_bad_pair.py` (rule fixed before looking: 5 of 338 clips match, mean WER 0.225), with its sentence and both lip-reader readings. Speed vs WER over all 350 clips: `a24/speed_wer.py` -> `a24/report/speed_wer.json` (within +-10 % of real speed 0.369 vs slowest 0.290; per sentence +0.13 [-0.02, 0.28]). Report v10 (Preyansh: "remove this Side by side: real vs fastest readable clip"): the real | C4 | V5 speed video (a_06) and its sentence removed from the page and its files deleted from the artifact; 4 videos remain.
+
+### 7.21 Is in-home a separate domain? Existing runs with vs without in-home training clips (0 GPU, 2026-11-25; Preyansh: "Can we check what is the WER on test with/without the in home training clips if such a run already exists?")
+Read-only re-scoring of Tianyu's existing per-clip predictions (`/scratch/th3482/Dysarthric_ASR/runs/s3v34/home_eval_v1/bp/`),
+scripts `asr_aug/synvid/errbreak/homeshift_hw2.py` and `homeshift_cls.py`. In-home errors / 1,116 words, summed over seeds 7+1,
+paired clip bootstrap 10k. No new training.
+- **HW2, random 5-fold CV over the 193 in-home clips** (split `semg3_rcv_20261109_v1`; train = s3 + s3ov + real x4 + v34 298,
+  with or without the other folds' ~154 home clips x4; F1 recipe, 1,000 updates). WiSE 0.75:
+  spoken targets `rh4sp - rc0sp` **-38 [-68, -10]** (help); normalised targets `rh4 - rc0` -14 [-35, +7] (no change; rh4 seed 7
+  fold missing, 155 clips). Half-home `hx/rh4sp_homeh - rc0sp` -23 [-46, -1]. WiSE 1.0: -60 [-92, -30] and -9 [-37, +19].
+- **Where the spoken-target gain sits** (WiSE 0.75): number/percent clips (23) -19 [-30, -9]; clips whose words all occur in
+  non-home training text (79) -14 [-28, -2]; home-only words (22) -4 [-12, +2]; words unseen anywhere (69) -1 [-24, +19].
+  Normalised pair: familiar-word clips +1 [-10, +11]; the -14 is on home-only words (-7) and numbers (-5).
+- **HW1, date split** (train on 107 home clips from 10-28 and 10-30 x4; 4-seed soup, WiSE 0.75, `hw1/{hm0,hm4}/main`):
+  home val = 10-29 + 10-31 (36 clips, days interleaved with training days) +3 [-1, 9]; home test = 11-02..11-04 (48
+  clips, later days) +1 [0, 3]. No gain on other days, adjacent or later.
+- **Same model, no home data** (`hw1/hm0` soup = 112 in-home errors, as F1): in-home 10.0 %, v34 val 4.2 % / test 5.5 %,
+  s3ov val 14.3 % / test 6.9 %, OOV50 3.5 %, s3 test 0.6 %. 69 of 193 in-home clips contain a word absent from all training
+  text; in `rc0sp` they carry 104 of 246 errors.
+- **Reading**: in-home clips help in-home WER only in the random split, and about half of that is the number/percent
+  format; on a date split (new days) they do not help. That points to per-day content and session similarity (topics,
+  numbers, same-day recording conditions) more than a stable visual "home" domain. Unseen words remain the largest error
+  source, which no extra sentences (real or generated) fix unless the words overlap. Caveat: 2 seeds per arm; per-model seed
+  noise on in-home is ~13 errors.
+- **Word-level split** (Preyansh: "Yes, split it"; `errbreak/homeshift_words.py`, output
+  `/scratch/pa2753/synvid/errbreak/homeshift_words.txt`). Each substitution / deletion is charged to its reference word's
+  class in the clip's fold: N numbers / percent (42 words), H only in the fold's home_train (28), C in non-home training
+  text (938), U in no training text (108); insertions kept apart. Alignment totals equal the reported edit distances.
+  Seed 1 (all 5 folds for every arm), 193 clips, WiSE 0.75:
+  `rh4 - rc0` C **-19 [-36, -3]**, N 0, H 0, U -1 [-3, 0], insertions +2 (total -18);
+  `rh4sp - rc0sp` C **-24 [-41, -9]**, N -7 [-13, -2], H 0, U 0 [-3, 3], insertions 0 (total -31).
+  Seeds 1+7 and WiSE 1.0 agree (C -11 to -38; U -5 to +6, never clear).
+- **Reading of the split**: home-only words have 0 errors even without home data, and unseen words (18 % error rate in
+  `rc0` vs 9 % on familiar words) do not improve. The gain is on words the model already knows from the read and phone
+  clips: home clips teach it to read known words in home recordings. That is a recording-condition / speaking-style
+  effect, not vocabulary. (The clip-level line above credits part of the normalised gain to "home-only word" clips; at
+  word level those fixes are on the familiar words inside them.) With the date-split null, the effect looks tied to
+  same-period recordings; HW1's later-day tests are small (36 / 48 clips, 17-23 errors), so a weak general home effect
+  is not ruled out.
+- **Composition check (2026-11-25, Preyansh: "what is the composition of the inhome clip test set and werent the real
+  clips added from different days or different iphone?")**, from the role files of `semg3_rcv_20261109_v1`, the session
+  notes (`semg3/sessions/*/SESSION.md`) and the v3.4 take sidecars:
+  - In-home 193 (`dc_home_all`): patient's own iPhone 17 Pro, 1080x1920 30 fps, real use at home (187 Talk "live", 6
+    Conversation), 10-28 47 / 10-29 21 / 10-30 62 / 10-31 15 / 11-02 24 / 11-03 14 / 11-04 10, times 09:46-21:56.
+  - Base real clips (`real_all` 117, x4 in every recipe): Convey live use on 2026-10-22 11:08-13:06, **iPhone 15 Pro**.
+  - v3.4 (`v34`, used by TR97 / TRall and in every HW2 arm): read sentences on 2026-10-28 13:00-13:26, sidecar device
+    `iPhone18,1` (iPhone 17 Pro), front camera, portrait 1080x1920 30 fps. **Correction**: the "Facts found while
+    planning" note above says v34 is "15 Pro" by folder name; only `real` is 15 Pro. v3.4 matches the home clips' phone
+    model and was recorded the same day as the first home clips (home starts 12:53 that day), but as one 26-minute
+    session of prompted reading, not live use.
+- **Quality by source, in-home added to the 7.6 S2 audit** (Preyansh: "what is the quality of the macbook clips";
+  `a24/s2_home.py`, output `a24/audit/s2_home.json`; s3 / s3ov / v34 / real rows re-read from `audit.json`; ffprobe on
+  20 files per source; login node, nice 19, ~45 s CPU). Crop metrics as 7.6 (devcrop grey, centre 88; medians):
+
+  | source | n | file | Mbps | mouth px | devcrop scale | contrast | brightness | sharp |
+  |---|---|---|---|---|---|---|---|---|
+  | s3 MacBook read | 240 | 1920x1080 H.264 Baseline ~30 fps | 9.8 | 137 | 0.32 | 23.3 | 86 | 181 |
+  | s3ov MacBook read | 262 | 1920x1080 Baseline / High | 11.3 | 152 | 0.28 | 25.5 | 96 | 226 |
+  | v34 iPhone 17 Pro read | 298 | 1080x1920 High 30 fps | 8.5 | 162 | 0.31 | 24.4 | 81 | 191 |
+  | real iPhone 15 Pro live | 112 | 1080x1920 High 30 fps | 8.2 | 274 | 0.18 | 31.1 | 85 | 178 |
+  | **in-home iPhone 17 Pro live** | 193 | 1080x1920 High 30 fps | 8.3 | **238** | 0.20 | **32.5** | **98** | 188 |
+
+  In-home p10-p90: mouth 200-289 px, contrast 23-44, brightness 80-118, sharp 94-320 (much more spread than the read
+  sessions). Reading: the MacBook files are not low quality (1080p, ~10 Mbps, same bitrate class as the phones); what
+  differs is capture. The mouth is ~40 % smaller in pixels and crop contrast ~25-30 % lower than at home. The v34 phone
+  reading session looks like the MacBook sessions on these numbers, not like home; the live-use clips (real, in-home)
+  have the large, high-contrast mouth. Sharpness is not comparable across face sizes (7.6 item 4).
+- **How much the non-home real clips matter once home clips are in** (Preyansh: "Is there a ceiling for using synthetic
+  videos ..."; Tianyu's HW7 / HX arms vs HW2 `rh4sp`, same folds, seeds 1+7, in-home errors, paired clip bootstrap):
+  drop the 502 MacBook read clips (`hw7/rh4sp_nomac`) +21 [-8, 51] at WiSE 0.75, +27 [1, 54] at 1.0 (worse); drop the
+  298 v34 phone read clips (`hw7/rh4sp_nov34`) +6 [-21, 33] / +8 [-15, 32]; MacBook clips weighted x2 (`hx/rh4sp_mac2`)
+  +2 [-24, 26] / +16 [-6, 38]. Seed 1 alone: +23 / +16 / +15 at 0.75.
+- **Ceiling reading**: read-style clips (MacBook, phone reading) are the base the model needs, but the base is saturated:
+  more of them (x2 weight, +296 v34 in 7.18, +97..532 generated in 7.14-7.19) adds nothing. Real home clips help only
+  when they come from the test clips' own days (HW2 -18 to -46); from other days, adjacent or later, they gave nothing
+  (HW1). So even a perfect home-like generator is capped near 0 on new days with the tests we have; on the current
+  193-clip random split it is capped by what the real home clips give (-18 to -31 at WiSE 0.75), and reaching that
+  would need first frames and text from the test days themselves (leakage for this test).
+
+## 7.22 Meeting with Tianyu, 2026-11-26: five semg3 experiments (written 2026-11-26 before any job; Preyansh: "My order would be error analysis and the stronger benchmark first, then conditioning and downstream mixture experiments")
+Owner: session "Synthetic lip-video generation for lip-reading". The "Text-to-video pipeline audit plan" session runs only
+V7 on conf40 (recorded under 7.20) and starts none of the items below (split agreed 2026-11-26).
+
+### 7.22.0 Where this starts (records, not recall)
+- Goal 2 (generated video lowers WER) closed by 7.19's pre-registered rule: on Tianyu's split T0 soup a0.75 = 117 in-home
+  errors, soup + chain = 93 (7.18); +97 / 219 / 532 V4 clips: chain +0 / +9 / +7, soup +3 / +11 / +15 (harm at 532);
+  pre-train on synthetic (PS) +1 [-12, 15]. 296 *real* phone clips of new sentences (TRall): chain -3 [-18, 11].
+- Generator (goal 1): C4 0.213 heldout30 / 0.218 conf40 (stock USR 2.0, 3 seeds; real 0.231 / 0.158); one-stage
+  zero-shot 0.289; two-stage zero-shot 0.440 / 0.469. Generated mouths slower (C4 speed 1.89 vs real 2.41); V7 prompt
+  2.38 at 0.237 (7.20; conf40 check running in the other session).
+- In-home domain (7.21): home clips help only from the test clips' own days (HW2 random CV -18 to -38); other days
+  (HW1) +3 [-1, 9] / +1 [0, 3]. Gain sits on familiar words; unseen words (18 % error vs 9 %) do not move.
+- Error buckets on the deployed F1 chain (errbreak/results.md, 81 errors): numbers 10, final word 12, unseen 11, seen-word
+  substitution 24, deletion/insertion 24; ~33 errors are not in the 20-best. No in-home sentence repeats a recorded one.
+
+### 7.22.1 Screen against closed items (each meeting idea vs the recorded reason it might already be dead)
+| meeting idea | closest closed item | recorded reason | what is new here |
+|---|---|---|---|
+| (3) ~5,000 conversational sentences | 7.17/7.18 dose ladder (97-532 DailyDialog clips, harm grows with dose); A18 (unseen-word support video, ~4-5 errors reachable); TRall 296 real: no gain | more generated clips of written 3-10-word text make the model worse; vocabulary targeting reaches few errors | 4-10x more unique sentences of *spoken* style, broader vocabulary, at a **fixed** synthetic share; tests diversity, not dose |
+| (4) real/synthetic ratio | 7.18 arms had uncontrolled shares 9 / 18 / 35 % of rows (97 / 219 / 532 clips x1 vs 970 real-weighted rows), so share and pool size moved together | harm grows with share | share fixed by a sampler and crossed with pool size (532 vs 2,000) |
+| (5) curriculum | 7.19 PS = synthetic first, then real: no change (+1); PM soup -11 not confirmed by chain | synthetic-first adds nothing | the meeting's order is the reverse: real first, synthetic ramped in late |
+| (2) in-home first frames | 7.20 V6: iPhone first frames at MacBook face size +0.100 readability (worse); 7.21 HW1: real home clips from other days gave no gain | iPhone frames read worse; other-day home data is ~0 | gate first (readability on 70 sentences); downstream only if it passes; frames strictly from non-test days |
+| (1) 60+ sentence benchmark, fine-tuned judge | 7.12 conf40 (40 unused sentences, stock judge only) | none closed; stock judge only | fine-tuned judge that never saw the benchmark sentences; 70 sentences |
+| error analysis | errbreak (F1 chain), recur.py, 7.21 word split | done on F1 / HW2, not on T0 (the base of all synvid arms); no frequency, viseme or rare-context view | T0 base, word frequency band, viseme-identical substitutions, clip rare-word density |
+
+Prior written now: every recorded dose/ratio/real-control result is null or harm; P(any D arm "help" at the primary
+readout) ~10 %. The plan is staged so the expensive part (5,000 generated clips, ~150-200 GPU-h) runs only after
+cheap stages say it can matter.
+
+### 7.22.2 Plan (order = Preyansh's; E and B in parallel first)
+| # | item | what it tests | cost | read-out / rule (frozen now) |
+|---|---|---|---|---|
+| E | **Error analysis on the T0 base** (`errbreak/e22.py`, CPU) | Where T0 soup a0.75 (117) and soup + chain (93) errors fall: per reference word (Levenshtein alignment) - number/percent; seen / unseen in T training text (s3 + s3ov + real); general-English frequency band (wordfreq Zipf >= 6, 5-6, 4-5, 3-4, < 3); function vs content word (fixed stop-list); final word; **viseme-identical substitution** (ref and hyp words share a viseme sequence via CMUdict + Lee-Keating classes = the homophone ceiling no video fixes). Per clip: rare-word density (content words Zipf < 4), length, day, Spearman vs clip WER. Ref vs hyp text listing sorted by class written **on the cluster only** (`/scratch/pa2753/synvid/a22e/listing.txt`) for Preyansh / Tianyu to read; counts only in the repo. | ~1 h CPU | Error rate per class with clip-bootstrap CI. Corpus rule for X (fixed now): if unseen + Zipf < 4 content words carry >= 40 % of chain errors -> X selects for vocabulary breadth (greedy new content-word types, Zipf 3-5); if viseme-identical substitutions carry >= 30 % -> report that video cannot reach them and ask before X; else X = random natural sample of spoken utterances. No test word, n-gram or topic list enters any X filter; only these aggregate shares. |
+| B | **Stronger benchmark: B70 = heldout30 + conf40, two judges** | Judge **J** = Tianyu recipe (a25_t, seeds 1/3/7/42, soup + WiSE 0.75) with every training row whose normalised text is a B70 sentence removed (count reported), so J has never seen the benchmark sentences; J sanity = in-home / test53 within noise of T0. Score every clip with stock USR 2.0 (beam 40, as 7.8) and J (beam 10, CTC 0.1). Recipes, 3 seeds each: real; two-stage zero-shot (exists both sets); one-stage zero-shot K1a (heldout30 exists, **conf40 x3 new**); C4 (exists both); V4 (heldout30 exists, **conf40 x3 new**; the generator of every 7.17-7.19 training set); V7 (heldout30 exists, conf40 from the other session). | J ~2.5 GPU-h; 6 conf40 gates ~8-20 GPU-h; judging ~2 GPU-h | Per recipe: mean per-clip WER (capped 1) and corpus WER under each judge; real - recipe gap under J (the meeting's ~7 % vs ~20 %). Pairwise: per-sentence 3-seed means, paired bootstrap over sentences (10k); "better" = CI upper < 0. Reported for B70 and conf40 alone (heldout30 selected C4/V4/V7). Judge agreement: Spearman over clips. **Generator for X and C** = lowest J mean on B70; if its CI vs the runner-up includes 0, the one with higher ApNet speed; default C4. |
+| C1 | **In-home first-frame gate** | Day folds fixed now: F1 = {10-28, 10-29, 11-02} (92 test clips), F2 = {10-30, 10-31, 11-03, 11-04} (101). Frame pool per fold = frame 0 of in-home clips from that fold's days (test clips allowed as frame sources for the *other* fold only, per the meeting rule) plus the non-test package videos (`semg3-talk-labeled-20261107`, 36 outside the 193; days read from sidecars). Square centred on the mouth, face scaled to the MacBook ratio (V6 rule, K = 2.265). B70 sentences, B's generator, 3 seeds, frames drawn `random.Random(20261226)` from both folds. | ~5-15 GPU-h | Paired vs the same recipe with MacBook frames on B70 (J judge, sentence bootstrap). **Pass** = home - MacBook point estimate <= +0.03 and CI upper < +0.10. Fail -> C2 not run (V6 precedent). |
+| X | **Conversational corpus** (`a22x/x_prep.py`, CPU) | Sources (download needs Preyansh's OK; licences checked before use): Santa Barbara Corpus of Spoken American English (CC BY-ND 3.0, face-to-face talk) + Taskmaster-1 spoken two-person dialogues (CC BY 4.0, everyday tasks). Utterances 3-12 words, disfluencies / partial words / overlaps removed, numbers written as words (target style), A18 leak rule against every eval transcript incl. the 193 in-home clips. 5,000 drawn by `random.Random(20261227)` (or the E breadth rule), stored in random order so any prefix is a random subset. Descriptive only after freezing: type coverage vs DailyDialog S570. | ~2 h CPU | Frozen text file + sha256 before any generation. |
+| G | **Generate X**, stage 1 = X[:2000] | B's generator, MacBook s3 frames (G5 rule, new seeded templates `random.Random(20261228)`), seed 1, whisper check + seed-2 retry, devcrop, `a21_post.py`. Placement: Torch preemptible a100/h100/h200 + BigPurple a100 (generation inputs only, as 7.14 placement). | ~60-80 GPU-h (one-stage ~1.8 min/clip on H200) | Counts dropped reported, not replaced. |
+| D | **Ratio x diversity x curriculum on Tianyu's split** (`a25_t` + a share sampler: each batch draws a fraction s of rows from the synthetic pool, without replacement per pass; real rows keep t_real_all x4 weighting; 1,000 updates as T0) | `D30-532` s = 0.30, pool X[:532] (diversity control, same generator); `D30-2k` s = 0.30, X[:2000] (**primary**, the meeting's 70/30); `D10-2k` s = 0.10; `DC-2k` real only for updates 1-500, s ramps 0 -> 0.30 over 501-1000. Seeds 1/3/7/42, soup + WiSE 0.75, chain. | 16 trainings + 4 soups ~10 GPU-h | vs T0 with the 7.18 readouts; **primary = D30-2k - T0, soup a0.75 + chain**; help = CI upper < 0, harm = CI lower > 0. Diversity effect = D30-2k - D30-532 (descriptive). **Stage 2** (generate X[2000:5000], ~100 GPU-h, then D30-5k / D10-5k / DC-5k) only if D30-2k - D30-532 soup a0.75 <= -5 or any 2k arm reads help; otherwise stop and report. |
+| C2 | **In-home-frame arm** (only if C1 passes) | Per fold f: X[:532] regenerated with fold-f frames; train T + S_f at s = 0.30 (4 seeds, soup); score on the *other* fold's clips only; folds summed = 193 clips. | ~35 GPU-h gen + 8 trainings | **C2 - D30-532** on the same clips (frame source only), soup + chain primary; same help / harm rule. |
+| L | **Literature: real/synthetic ratio and curriculum** (0 GPU, while Torch is unreachable) | Adds to 4.2 / 5.3 (synthetic video for VSR already reviewed): published mixing ratios, sampling schedules and curricula for synthetic training data in ASR (TTS) and VSR. | 0 GPU | Bullet list with paper IDs and numbers checked in the text; used only to set D's shares if it gives a reason to change them before D starts. |
+
+Total if every stage runs: ~140-250 GPU-h; stage 1 path (E, B, C1, X, G 2k, D) ~90-120 GPU-h.
+Data rules: no test-day text or vocabulary in any generated sentence (A18 leak rule); in-home frames only from days
+outside the scored fold; patient video stays on Torch except generation inputs on BigPurple; nothing uploaded elsewhere.
+Not in this plan: the meeting's deepfake demo (not committed); LTX fine-tuning beyond the existing S8b LoRA (A21 step 6 and the 12-gate sweep).
+
+### 7.22.3 L result: literature on mixing ratio and curriculum (2026-11-26, numbers read in the full texts)
+- **AudioVSR, Yang et al., EMNLP 2024 (2024.emnlp-main.858)**: real share beta controlled by repeating real data;
+  Wav2Lip (audio-driven) clips, LRS3. Fitted optimum beta ~0.5 (50 % synthetic) in zero-shot and full-shot (Fig. 3);
+  full-shot 433 h real 28.6 -> 433 h real + 433 h synthetic 26.0, synthetic only 32.1 (Tab. 4); 30 h real 43.3 -> + 29 h
+  synthetic 40.8 (Tab. 1). Many speakers, weak baselines, audio-driven: does not transfer directly to one patient with
+  a strong fine-tuned model.
+- **Huang et al. 2305.16333 (TTS for ASR, Meta)**: "mixing ratio" = how often synthetic data is seen vs other data,
+  tuned per set: up to 50 % synthetic fine for LibriSpeech, **<= 10 % best for the in-house sets** (Sec. 4.1). Text
+  augmentation helped only where the seed corpus was large and diverse (Sec. 4.2.2). Supports testing 10 % next to 30 %.
+- **Synt++, Hu et al. (Apple) 2110.11479**: naive real + synthetic *hurts* the larger model (LibriSpeech 960 h, 116M:
+  test-clean 2.9 -> 3.0, test-other 6.9 -> 7.4; Tab. 1), like our 7.18 harm. Two fixes: rejection sampling with a
+  real/synthetic discriminator, and **double batch-norm statistics** (mini-batches all real or all synthetic, two sets of
+  BN running stats, only the real ones used at test). Ablation (Tab. 3, 116M): naive 3.0 / 7.4; + rejection 2.8 / 7.0;
+  + double BN 2.7 / 6.7; both 2.6 / 6.5.
+- **Curriculum**: no paper found that tests "real first, synthetic ramped in later"; closest is oversampling real data in
+  later sub-epochs (2407.17997). DC-2k stays exploratory.
+- **What it changes in D (amendment, before any D job)**: add arm `D30-2k-dbn` = D30-2k with pure mini-batches (30 % of
+  updates all-synthetic, 70 % all-real) and separate BN running statistics in the visual front-end, real statistics at
+  test (only if USR 2.0's front-end has BatchNorm; checked in the code before the run, else dropped and recorded).
+  The whisper check + devcrop filter stays our rejection step; a judge-J readability filter is not added (one change
+  at a time). D is now 5 arms (~12 GPU-h).
+
+### 7.22.4 Launch log and amendments (2026-11-26, before any result)
+- **Peer split confirmed**: the "Text-to-video pipeline audit plan" session runs V7 on conf40 (jobs 24715891-3, recorded
+  under 7.20); B reads those clips read-only when done. It hands the in-home first-frame item to this session and notes 36
+  in-home package videos (`semg3-talk-labeled-20261107`, 229 videos) are outside the 193 test clips.
+- **J contamination check** (`a22/code/j_prep.py`, `a22/splitJ/prep.json`): **57 of the 70 B70 sentences are in T0's
+  training roles** (t_s3_train 28 rows, t_s3ov_train 28, t_real_all 1); the other 13 are v34 sentences, not in T. So T0
+  cannot be the fine-tuned judge; J drops those 57 rows (240/262/112 -> 212/234/111). b70 sha256 b5c39441...
+- **Trainer facts that change D** (read in `v1/code/usr2_ft_v1.py`): one clip per forward, accum 4, so 1,000 updates =
+  4,000 clip samples; real T rows (240 + 262 + 112 x4 = 950) are seen ~4.2 times. At share s = 0.30 a run sees ~1,200
+  synthetic samples, at 0.10 ~400. A pool larger than ~1,200 is never fully seen at 1,000 updates, so 2,000 or 5,000
+  clips cannot test diversity at T0's budget. **Amendment**: stage 1 = X[:1200] (each clip seen ~once at 0.30), arms
+  D30-532 (each seen ~2.3x) vs **D30-1.2k (primary)**, D10-1.2k, DC-1.2k, D30-1.2k-dbn. Stage 2 (X up to 5,000) only
+  with a longer schedule (3,000 updates, s = 0.30 -> ~3,600 synthetic samples) and its own real-only 3,000-update control;
+  trigger unchanged (D30-1.2k - D30-532 soup a0.75 <= -5 or any arm "help"). Generation stage 1 ~40-50 GPU-h.
+- **Double BN, how**: the front-end has BatchNorm (the WiSE code skips `num_batches_tracked`). With one clip per forward,
+  batch statistics are per clip in both domains; only the running statistics used at test mix domains. `dbn` = BN
+  momentum 0 on synthetic forwards (running stats updated by real clips only), i.e. Synt++'s "real statistics at test".
+- **Jobs (Torch, account torch_pr_39_general, preemptible a100/h100/h200)**: E `a22_e` 24717327; conf40 gates
+  K1a s1/3/5 24717481/84/86, V4 s1/3/5 24717483/85/87 (`a24/conf/{k1a,v4}_s*`); J seeds 1/3/7/42 24717596/98/99/601,
+  soup 24717603; J judging + collector `a22_bJ` 24717991 (after the soup). **BigPurple twins** for J (a100_short; split
+  roles = a strict subset of the already-mirrored a25 roles, no new data moved): 30225235-38, soup 30225239. First J soup
+  to finish is used; the other copy is cancelled; a BigPurple J checkpoint is copied to Torch, where all clips are judged.
+- **Launch log 2 (2026-11-26 06:10-06:30)**: Torch J twins cancelled (BigPurple J started first: 30225235-38 running,
+  soup 30225239); J judging is resubmitted on Torch once the J checkpoint is copied there. **C1 items** (`a22/code/c1_items.py`,
+  CPU job 24718189, `a22/c1/prep.json`): 70 in-home templates (dates 10-28 13, 10-29 9, 10-30 26, 10-31 6, 11-02 9, 11-03 5,
+  11-04 2), K_mac 2.255; **every in-home crop is clamped at the full 1080 width and the face is still 1.43x the MacBook
+  size (median; 1.10-1.96)** - home clips are filmed closer than any read session, so C1 tests the home framing as
+  recorded (V6 matched the face size and was worse). C1 gates = C4 settings, Torch only (in-home frames are not moved to
+  BigPurple): heldout30 `a22/c1/h_s{1,3,5}` 24718525-27, conf40 `a22/c1/c_s{1,3,5}` 24718528-30. **Amendment**: C1 uses
+  C4 rather than waiting for B's pick, so it pairs with the existing C4 runs on the same sentences (frame source is the
+  only change); `b22.py` reads it as recipe `c4home`; C1 pass rule unchanged (pair = c4home - c4 under J).
+  conf40 K1a / V4 **BigPurple generation twins** (items `items/conf` = the 40 MacBook first frames, LoRA already there):
+  30225292-97 into `a22/conf/{k1a,v4}_s*`; raw clips are pulled into the Torch dirs `a24/conf/{k1a,v4}_s*` and the Torch
+  gate job resumes from them (whisper check, devcrop, judge); whichever copy starts first runs, the other is cancelled.
+
+### 7.22.5 E result: where T0's in-home errors are (2026-11-26, job 24717327, `a22/code/e22.py` -> `/scratch/pa2753/synvid/a22/e/e22.json`; ref/hyp listing cluster-only `a22/e/listing.txt`)
+Chain re-run reproduces 7.18 exactly (plain 117, chain 93 / 1,116 words). Frequency = counts in the DailyDialog pool
+(314k tokens; wordfreq is not installed, so bands are coarse: "Zipf" from a small conversational corpus). CMUdict 123k words.
+
+| class (ref word) | words | plain err (rate) | **chain err (rate) [95 % CI]** | share of 93 |
+|---|---|---|---|---|
+| N number / percent | 49 | 10 (20 %) | 10 (20 %) [11, 30] | 11 % |
+| U unseen in T training text | 180 | 27 (15 %) | 23 (13 %) [8, 18] | 25 % |
+| seen, very common (Zipf >= 6) | 721 | 49 (7 %) | 43 (6 %) [4, 9] | 46 % |
+| seen, Zipf 5-6 | 128 | 13 (10 %) | 3 (2 %) [0, 5] | 3 % |
+| seen, Zipf < 5 (incl. absent from DailyDialog) | 38 | 3 | 3 | 3 % |
+| insertions | - | 15 | 11 | 12 % |
+
+- Ops (chain): 54 substitutions, 28 deletions, 11 insertions; **deletions + insertions = 39 of 93 (42 %)**.
+- Function words 38 errors (5.9 %), content words 44 (9.3 %); final word 9.8 % vs 6.8 % elsewhere.
+- **Viseme-identical substitutions: 1 of 93 on the chain (5 of 117 plain).** Single-word homophones are not the limit;
+  the "ambiguity ceiling" is not close (multi-word re-segmentations are not counted by this measure).
+- Rare-context clips: Spearman(rare-word density, clip errors/word) = 0.10 chain (0.18 plain): clips about
+  specialised topics are only slightly worse.
+- By day (chain errors / words): 10-28 21/280 (7.5 %), **10-29 21/118 (17.8 %)**, 10-30 33/338 (9.8 %), 10-31 3/79,
+  11-02 9/154, 11-03 3/89, 11-04 3/58 (later days 3-6 %).
+- **Corpus rule (frozen) -> random natural sample**: rare/unseen content words carry 25.8 % of chain errors (< 40 %),
+  viseme-identical 1 % (< 30 %). So X is a random sample of spoken utterances, no vocabulary-breadth selection.
+- Reading vs the meeting hypothesis ("most in-home errors are uncommon / unseen words"): unseen words do fail twice as
+  often (13 % vs 6 %), but they are a quarter of the errors. Almost half are on very common words, and 42 % are
+  deletions / insertions (words dropped or added, often at the end). A corpus that only adds vocabulary could reach at
+  most ~25 % of errors (and A18 showed ~4-5 of 11 reachable even with real video); length / segmentation errors on common
+  words are the larger target, which favours natural spoken utterances (varied length, function-word-heavy) over word lists.
+
+### 7.22.6 X frozen (2026-11-26 06:40-07:00; Preyansh: "Yes, download")
+- Downloaded on Torch into empty dirs `a22/x/raw/{sbcsae,taskmaster1}`: `SBCorpus.zip` (UCSB, 1,259,636 B, sha256
+  1c8eab15..., 60 TRN transcripts, CC BY-ND 3.0 US) and Taskmaster-1 `woz-dialogs.json` (GitHub google-research-datasets,
+  37,204,053 B, sha256 cd3bc4e9..., CC BY 4.0). Text only, no audio.
+- `a22/code/x_prep.py` (CPU jobs 24719600 -> 24719655; three cleaning fixes after reading samples of the *public* text:
+  overlap brackets inside words, `[XX]` / `(Hx)` markup, accented letters, repeated-word disfluency, spelled-out names):
+  SBCSAE 70,083 intonation units -> 42,130 sentences -> 16,133 kept (7,016 dropped for unintelligible / truncation
+  markers, 18,981 for length) -> 15,475 unique after the leak rule; TM1 user turns -> 37,357 kept -> 25,584 unique.
+  Leak rule removed 27 + 37 exact matches with patient role / pool text.
+- **X = `a22/x/x5000.jsonl`, 5,000 sentences, sha256 883e67ab5f5192829494f681a0a56ea236d451789d360c0550a323d3a0610f75**
+  (read-only), 2,500 per source, interleaved; X[:532] = 267 SBCSAE + 265 TM1, X[:1200] = 588 + 612. Lengths 3-12 words
+  (3: 655 ... 12: 225, median 6); 3,595 word types. Corpus rule from E: random natural sample (no breadth selection).
+- **D trainer ready (2026-11-26 07:20)**: `a22/code/patch_d.py` -> `v1/code/usr2_ft_d.py` (md5 7b221c99...; source md5
+  checked). Smoke job 24719725 (40 updates, share 0.5 from update 10, dbn, v4s570 pool): syn_seen 20 at step 20 and 59
+  at step 40 (expected ~20 / ~60), 40 BatchNorm modules under dbn, val WER 9.9 -> 8.7 %. `a22/code/d_t.sbatch` = a25_t with
+  the D flags (runs land in `a25/runs/<ARM>` so `a25_score.py` / `a25_chain.sbatch` read them unchanged).
+- **G items ready**: `a22/code/x_items.py 0 1200 100` (CPU 24719721) -> `a22/x/items_0_c00..c11`, 100 items each, dose
+  prompt / length / MacBook-template rule, templates `random.Random(20261229)`. Generation starts when B names the generator.
+- conf40 s5: BigPurple twins 30225296/97 started first (07:16) -> Torch 24717486/87 cancelled; Torch gate resumes after the pull, as s1/s3.
+- **G chain ready**: `a22/code/g_submit.sh` (GEN=c4|v4|v7|k1a; dose_submit pattern: 12 gate.sbatch NOSCORE chunks ->
+  a21_post.py train `xg_<GEN>_c<k>` -> `g_merge.py` -> `a25/man/x532_<GEN>.jsonl` (rows in X[:532]) and
+  `x1200_<GEN>.jsonl` (rows in X[:1200])). V7 items made by `s5_items.py artic` per chunk. Submitted once B names GEN.
+- **J ready (BigPurple 30225239, 07:20)**: soup of seeds 1/3/7/42 (B70 sentences removed from training), WiSE 0.75:
+  in-home 114 / 1,116 word errors (10.2 %; T0 117), a1.0 117. On par with T0, so J is a usable judge. md5 cb98c370...;
+  copied to Torch `a22/runs/J/soup/wise_a0.75.pth` for `b22_judge.sbatch`.
+- B judge J submitted on Torch 24724573 (pr_39, LevelFS 0.26 vs pr_60 0.12); rerun as conf40 K1a/V4/V7 and C1 runs complete.
+- **B validity rule (set 08:40, before any J score of C1)**: C1 h_s3 has 4/29 devcrop-invalid clips (> 5 % missing frames;
+  MacBook C4 0/87). judge.py scores every row, as in the A24 gates (readability on all clips, validity a separate check), so
+  B primary = all clips; `b22.py` now resolves runs by judge lines == rows (was == valid rows, which skipped C1 h_s3) and
+  adds `J_valid` (J on valid clips only, secondary) and validity per recipe. C1 read: pass rule on all clips; the valid-only
+  diff and the validity rate are reported next to it (D/C2 training drops invalid clips via a21_post, so validity = yield).
+
+### 7.22.7 B result, partial (2026-11-26 08:44, job 24724573; `a22/b/b22.json`)
+Complete so far: heldout30 all recipes x 3 seeds; conf40 only zs2 / c4 / real (K1a, V4, V7 conf40 still generating on
+BigPurple; C1 2 of 6 runs, stock judge only). Mean per-clip WER (cap 1), 3-seed sentence means:
+
+| recipe | stock h30 | J h30 | J c40 | J B70 | J - real (B70 or h30) |
+|---|---|---|---|---|---|
+| real | 0.231 | **0.073** | 0.082 | 0.078 | - |
+| zs2 (two-stage zero-shot) | 0.434 | 0.423 | 0.415 | 0.418 | +0.341 [+0.281, +0.399] |
+| k1a (one-stage zero-shot) | 0.289 | 0.266 | - | - | +0.198 [+0.118, +0.280] |
+| c4 | 0.213 | 0.193 | 0.217 | 0.207 | +0.131 [+0.091, +0.173] |
+| v4 | 0.204 | **0.181** | - | - | +0.113 [+0.066, +0.172] |
+| v7 | 0.237 | 0.195 | - | - | +0.127 [+0.068, +0.189] |
+
+- **The two judges disagree about real clips, not about generators.** Stock USR reads the real heldout clips *worse*
+  than C4/V4 clips (0.231 vs 0.213 / 0.204; v4 - real -0.028 under stock); J (patient-tuned, B70 sentences held out)
+  reads real at 0.073 and every generator 0.11-0.34 worse. So the stock benchmark's "synthetic is as readable as real"
+  was the stock model's weakness on the patient, not synthetic quality; under a reader that knows the patient the gap to
+  real is +0.11 to +0.13 for the best recipes. Generator ranking is the same under both (Spearman stock vs J cells 0.715).
+- **Generators (h30 only so far)**: v4 0.181 < c4 0.193 < v7 0.195 < k1a 0.266 < zs2 0.423. v4 - c4 -0.011
+  [-0.074, +0.055], v7 - c4 +0.003 [-0.055, +0.064]: LoRA recipes indistinguishable; LoRA beats zero-shot (c4 - k1a
+  -0.073 [-0.163, +0.016]; v4 - k1a -0.084 [-0.153, -0.019]). Pick waits for conf40 (n = 70).
+- **C1 early sign (stock, 2 seeds h30, not the pass rule yet)**: c4home - c4 +0.248 [+0.149, +0.346]; c4home stock mean
+  0.462 (zero-shot two-stage level); validity 49/58 (MacBook C4 207/207). J read pending (all 6 C1 runs, then b22 rerun).
+- conf40 k1a_s1: BigPurple 30225292 done (40 clips, 2 h 37) -> pulled, Torch scoring 24729574 (`a22/code/conf_resume.sh`). First try built the sbatch line through eval and split on ';' / '|' -> sbatch waited on stdin, killed, nothing submitted.
+- conf40 v4_s1: BigPurple 30225293 done (40 clips) -> pulled, Torch scoring 24729596. Remaining k1a/v4 s3/s5 pulled + resubmitted automatically by a laptop loop on completion.
+- C1 all 6 runs complete 08:58 (h_s1 after one preemption); B judge rerun 24730097 for the C1 J read. conf40 k1a_s3 pulled -> Torch 24730046.
+- V7 conf40 done by the audit session (PLAN 7.20b, runs `a24/conf/v7_s{1,3,5}_pre`); `b22.py` resolve() now also checks the `_pre` twin. J on V7 conf40 in the next b22 rerun (24730097 listed before they finished).
+
+### 7.22.8 C1 result: in-home first frames fail (2026-11-26 09:12, job 24730097, `a22/b/b22.json`)
+C4 settings, B70 sentences, 3 seeds, first frame = frame 0 of an in-home clip (face as recorded, 1.43x the MacBook size,
+crop clamped), vs the same C4 runs with MacBook frames. Judge J (B70 held out of its training), sentence bootstrap:
+
+| | n | c4home J | c4 J | c4home - c4 | rule |
+|---|---|---|---|---|---|
+| **all clips (primary)** | 69 | 0.368 | 0.207 | **+0.161 [+0.090, +0.235]** | pass needs <= +0.03 and CI upper < +0.10 -> **FAIL** |
+| devcrop-valid clips only | 63 | 0.303 | 0.207 | +0.096 [+0.032, +0.164] | also fails |
+| stock judge, all clips | 69 | - | - | (h30 2 seeds earlier: +0.248) | - |
+
+- In-home frames make clips about as hard to read as the two-stage zero-shot generator (c4home - zs2 -0.047
+  [-0.118, +0.025]) and 0.29 worse than real. Validity 175/207 (85 %) vs 207/207 for MacBook frames: 1 in 7 in-home
+  clips loses the face/mouth crop for > 5 % of frames, so the yield cost adds to the readability cost.
+- Same direction as V6 (A24: face-size-matched in-home-like frames were worse). The meeting idea "condition on in-home
+  images" does not survive the first gate with the current LoRA (trained on iPhone read speech) and one-stage pipeline.
+- **Consequence (frozen rule)**: C2 (in-home-frame training arm) is not run. D proceeds with MacBook first frames.
+- conf40 K1a / V4 all 3 seeds generated on BigPurple, pulled, Torch scoring 24729574/96, 24730046, 24730940, 24732806/26. Final B judge pass 24732829 (afterany the two s5 scorings) -> generator pick.
+
+### 7.22.9 B final and generator pick (2026-11-26 10:39, job 24732829, 38 runs; `a22/b/b22.json`)
+All recipes x 3 seeds on B70 (heldout30 + conf40; one heldout sentence missing in every generated recipe, n = 69).
+Mean per-clip WER (cap 1), 3-seed sentence means; validity = devcrop-valid clips:
+
+| recipe | stock B70 | **J B70** | J - real | J vs C4 | validity |
+|---|---|---|---|---|---|
+| real | 0.189 | **0.078** | - | - | 70/70 |
+| zs2 (two-stage zero-shot) | 0.454 | 0.418 | +0.341 [+0.282, +0.399] | +0.208 | 208/208 |
+| k1a (one-stage zero-shot) | 0.331 | 0.270 | +0.193 [+0.138, +0.252] | +0.063 [+0.012, +0.114] | 207/207 |
+| c4 (iPhone LoRA) | 0.216 | 0.207 | +0.131 [+0.089, +0.175] | - | 207/207 |
+| v4 (c4 + video CFG 4) | 0.213 | 0.168 | +0.092 [+0.052, +0.136] | -0.038 [-0.079, +0.002] | 207/207 |
+| **v7 (c4 + articulation prompt)** | 0.212 | **0.165** | +0.089 [+0.052, +0.126] | **-0.042 [-0.076, -0.006]** | 207/207 |
+| c4home (C1) | 0.448 | 0.368 | +0.292 [+0.227, +0.357] | +0.161 [+0.090, +0.235] | 175/207 |
+
+- **Pick (frozen rule)**: lowest J mean = V7 0.165; V7 - V4 (runner-up) -0.004 [-0.042, +0.035] includes 0 -> higher
+  ApNet mouth speed on B70: V7 2.44 (h30 2.38, c40 2.49) vs V4 1.92 (1.95 / 1.90); C4 1.88; real 2.29 -> **GEN = V7**.
+- The stock judge cannot separate C4 / V4 / V7 (all within 0.004) and puts them level with real; J separates them and
+  keeps every generator >= 0.09 behind real. Stock vs J cell Spearman 0.72. Under J the zero-shot one-stage pipeline is
+  clearly worse than any LoRA recipe, and the gap to real for the best recipe (+0.09) is the number D has to overcome.
+
+### 7.22.10 G and D launched (2026-11-26 10:45, Torch pr_39, LevelFS 0.24 vs pr_60 0.13)
+- **G**: `GEN=v7 a22/code/g_submit.sh` -> V7 items `a22/x/items_0_c<k>_v7` (s5_items artic on the frozen X items), 12 chunks
+  x 100: gen 24738342/47/54/58/60/62/66/68/70/72/75/78, per-chunk manifests (whisper label check + devcrop) 24738343..79,
+  merge 24738380 -> `a25/man/x532_v7.jsonl`, `a25/man/x1200_v7.jsonl`.
+- **D** (`a22/code/d_submit.sh`, all afterok the merge): D30_532 24738429-32 soup 24738433; **D30_1k2** 24738434-37 soup
+  24738438; D10_1k2 24738439-42 soup 24738443; DC_1k2 (START 500, ramp) 24738444-47 soup 24738448; D30_1k2_dbn 24738449-52
+  soup 24738453; chain 24738454 -> `a25/chain_a25_d22.json`. Readout: `a25_score.py` arms vs T0 (output copied so the
+  A25 score.json is not overwritten), primary D30_1k2 - T0 soup a0.75 + chain; stage-2 trigger as 7.22.4.
+- **G done 16:41** (12 chunks, 17 min - 4 h each on H100/H200): 1,051 / 1,200 X sentences kept (87.6 %; every drop is
+  the whisper label check after the gate's retries, devcrop dropped none). Pools: `x532_v7` 468 rows (SBCSAE 236 / TM1
+  232), `x1200_v7` 1,051 rows (517 / 534). D trainings released.
+
+### 7.22.11 D result: no mixture helps; stage 2 not triggered (2026-11-26 20:10, job 24787469, `a22/d/score_T0.json`, `score_D30_532.json`)
+Tianyu v1.8 split / recipe, 1,000 updates, seeds 1/3/7/42, soup + WiSE 0.75, Qwen chain; V7 synthetic pools (MacBook
+first frames, X conversational text). All 20 trainings saw the planned synthetic count (30 %: 1,140-1,233; 10 %: 377-409;
+DC ramp: 291-305). Reproduction gate: T0 soup a0.75 in-home 117 (F1 112 +- 12) PASS. In-home word errors (1,116 words),
+arm - T0, paired clip bootstrap:
+
+| arm | soup a0.75 | **soup a0.75 + chain (primary)** | 4 seeds a0.75 | soup a1.0 |
+|---|---|---|---|---|
+| T0 | 117 | 93 | 488 | 121 |
+| D30_532 (30 %, 468 sentences) | +19 [+3, +36] harm | +9 [-2, +22] | +52 [+3, +105] harm | +10 [-6, +27] |
+| **D30_1k2** (30 %, 1,051 sentences) | +17 [+3, +33] harm | **+4 [-7, +15] no change** | +62 [+20, +108] harm | +8 [-12, +27] |
+| D10_1k2 (10 %) | +3 [-9, +14] | +4 [-7, +17] | +19 [-22, +62] | +7 [-8, +21] |
+| DC_1k2 (real first, ramp to 30 %) | +9 [+1, +20] harm | +8 [-3, +22] | +16 [-11, +46] | -2 [-13, +6] |
+| D30_1k2_dbn (BN stats real only) | +16 [+3, +32] harm | +18 [+4, +35] harm | +52 [+11, +96] harm | +6 [-12, +24] |
+
+- **Primary: D30_1k2 - T0 = +4 [-7, +15], no change.** No arm reads "help" on any role (read-speech roles s3_oov,
+  s3ov_test, s3_test, v34_test all within +-5, no change; t_val65 -1 to -3, no change).
+- **Ratio**: 30 % synthetic costs ~+17 in-home errors before the re-rank (+15 %); 10 % is neutral. The re-ranker absorbs
+  most of the 30 % cost, which is why the primary reads no change rather than harm.
+- **Diversity**: D30_1k2 - D30_532 soup a0.75 -2 [-11, +8], chain -5 [-17, +5]. Twice the sentences (conversational, not
+  test-derived) changes nothing. **Stage-2 trigger (<= -5 soup a0.75, or any arm help) not met -> X[1200:5000] not
+  generated; D stops here (frozen 7.22.4).**
+- **Curriculum** (real only for 500 updates, then ramp): ~half the synthetic exposure and still no gain (+9 harm plain,
+  +8 chain). **Double BN** (Synt++ real-statistics idea): no help, worse under the chain (+18 harm).
+- Read with B: the best generator is still +0.09 J WER behind real clips of the same sentences. In-home first frames
+  (C1) were worse still. Synthetic clips at this quality, in any share / pool size / schedule tried, do not move
+  the deployed in-home system; E said the in-home errors are mostly common words and segmentation (not unseen
+  vocabulary), which a larger text pool cannot target.
+
+### 7.22.12 Where the meeting list stands (2026-11-26)
+| meeting item | result |
+|---|---|
+| Error analysis before choosing the corpus | E (7.22.5): unseen words 25 % of chain errors, very common words 46 %, deletions + insertions 42 %; corpus rule -> random natural sample |
+| 1. Stronger benchmark (>= 60 sentences, zero-shot + fine-tuned judge) | B (7.22.9): B70 x 3 seeds x 7 recipes, stock + J; V7 picked; stock judge hides a +0.09 gap to real |
+| 2. In-home conditioning (other-day frames) | C1 (7.22.8): fails, +0.161 [+0.090, +0.235] J WER vs MacBook frames, 15 % crop loss; C2 not run |
+| 3. Larger conversational corpus (~5,000, not test-derived) | X frozen (5,000; SBCSAE + Taskmaster-1, leak rule); 1,200 generated; no diversity effect -> rest not generated |
+| 4. Real / synthetic ratio | D: 10 % neutral, 30 % harms before re-rank, no change after |
+| 5. Curriculum | D: DC_1k2 no gain |
+Tianyu's hypothesis that same-day gains come from shared topic / vocabulary: E found unseen-vocabulary errors are a
+minority; D's not-test-derived conversational pool gives no gain at any share. Nothing here supports another
+synthetic-video round without a generator that closes the gap to real under a patient-tuned judge.

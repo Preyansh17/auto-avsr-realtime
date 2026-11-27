@@ -343,6 +343,187 @@ together, fine-tune included, heading over about 20 GPU-hours.
   (errbreak plm2 table), so only effects of roughly 10% of errors or more can be detected. Cap 12 GPU-h.
   Code: `a20/a20_prep.py`, `a20/a20_gen.sbatch`, `a20/a20_manifest.py`, `a20/a20_run.sbatch`, `a20/a20_score.py`.
 
+- A21 Round 2: other generators, small-set screen, overall-WER goal (2026-11-12, Preyansh: "can we start with the other
+  synthetic video experiments", "add small sets of generated sentences from other models to see if it helps reduce WER and
+  then commit", "keep audio ones also but first focus on text->video", "Accepted, start"; PLAN.md section 6). Reopens the
+  track closed by A18 / A20: a deviation from the A20 line "reopen only with a new, larger in-home test block". Frozen
+  before any A21 job. Data rules of section 2 and the A18 leak rule unchanged; no in-home frame is a source; thresholds
+  are not loosened.
+  - **Reference arm R** = the A20 arm R, seeds 1-5, reused as scored (`a20/runs/R/seed*/a0.75`, 605 in-home errors); not retrained.
+  - **Screen text S100:** 100 DailyDialog sentences (`t2m2/text/dd_pool.jsonl`), 3-10 words, every word in the vocabulary of
+    `a20_R_train` (725 words; 227 such sentences before the leak rule), A18 leak rule, `random.Random(20261201)`. The same 100
+    for every generator. Dose 100 clips = 18 % of the 570 unique real clips.
+  - **Screen arms** (step 2, 3): `R + S100_g`, recipe and decode exactly as A20 arm RS (`a21/a21_run.sbatch`), seeds 1-5.
+    g = G0 (A16 `gen.pth`, sample seed 1) now; other generators only after gate G5; a mix arm = 100 clips, equal parts per
+    passing generator incl. G0, sentences split in list order.
+  - **Pre-training arm P** (step 2b): stage 1 = `a20_R_train` + 2,850 G0 clips (5:1 to the 570 unique real clips), 1,000
+    updates, A20 recipe, best checkpoint on v0_val; stage 2 = the unchanged A20 arm-R recipe started from the stage-1
+    checkpoint, real rows only; WiSE 0.75 against the released checkpoint. Deviation from PLAN 6.3 step 2b, recorded before
+    any run: the 2,850 sentences are random leak-checked DailyDialog (3-10 words, `random.Random(20261202)`, disjoint from
+    S100), not known-word text, because only 227 known-word sentences exist. Not a mixing arm, so the A13 50 % cap does not apply.
+  - **Readout:** in-home 193 clips (`a20_home`), model alone, WiSE 0.75, beam 10, CTC 0.1; word errors summed over seeds
+    1-5; contrast arm - R, paired clip bootstrap 4,000 draws, seed 20261203. "promising" = contrast <= -25; "harm" = CI
+    lower > 0; else "no change". Offline sets (A19 roles) and a1.0 descriptive.
+  - **Confirm** (only promising arms, at most two): fresh seeds 6-15 for R and the arm, screen seeds excluded; at 100 and
+    285 clips; commit = CI upper < 0 on seeds 6-15, Holm over confirmed arms, offline sets not worse. Then PLAN 6.3 step 8.
+  - **Gate G5** (every external generator, before any training): G4 code and thresholds on 30 clips of the heldout30
+    sentences (real_a = 0.231): validity >= 0.98, readability <= 0.372, sharpness >= 0.7, likeness in band; kill if
+    readability > 0.6. Entry to the screen on validity + readability alone (A17 precedent, a deviation), rest reported.
+    First frames: frame 0 of s3_train `_normalized_25p` clips, 30 templates drawn with `random.Random(20261205)`.
+    Text-to-video label rule: whisper-large-v3 on the generated audio must equal the sentence after normalisation (WER 0),
+    else the clip is dropped; at most 2 attempts per sentence (seeds 1, 2); yield reported. Prompt template and sampler
+    settings are written to `a21/<gen>/settings.json` before generation and not tuned on judge scores.
+  - **Order:** text-driven first (LTX-2.5 prompt mode, G0, MOVA, Ovi), then audio-driven (LTX-2.5 audio-to-video with
+    `drive/final` audio, Wan-S2V-14B / TalkVerse-5B) after the text-driven gates are scored. LoRA steps need a go.
+  - **Capture-covariate diagnostic** (step 0, `a21/a21_cov.py`, CPU): per in-home clip, word errors summed over the 5 R
+    seeds; covariates from the devcrop npz: face scale and roll (affine matrix), centre offset, left-right mouth asymmetry
+    (yaw proxy), blur (Laplacian variance of gray96), brightness, contrast, frame-interval jitter (pts), missing-frame
+    fraction, frames per word, aperture range. For each: errors/word in the top vs bottom tercile; clip bootstrap 4,000
+    draws, seed 20261204. "matters" = ratio >= 1.5 or <= 1/1.5 with a 95 % CI excluding 1; 11 covariates, Holm noted.
+    PLAN 6.3 step 5 runs only if one matters.
+  - Caps: steps 0-2b 12 GPU-h; each zero-shot gate 5 GPU-h. Outputs `/scratch/pa2753/synvid/a21/`.
+  - **G5 details fixed 2026-11-12 before any gate generation** (`a21/a21_gate_prep.py`, `a21_check.py`, `a21_post.py`,
+    `a21_gate.sbatch`, `ltx_gate.py`, `mova_gate.py`):
+    - Deviation, first frames: frame 0 of the raw source video (`pool.jsonl` `video`) of 30 `src == s3` clips of
+      `a20_R_train` (seed 20261205 as frozen), not the `_normalized_25p` files; square crop of side min(width, height)
+      centred on the mouth (inverse devcrop affine), resized to 768x768. The same 30 frames and prompts for every generator.
+    - Prompt (one template, sentence capitalised with a full stop): `A close-up, front-facing video of the person in the
+      image, looking at the camera and speaking clearly at a calm, natural pace. The person says: "<sentence>" The camera is
+      static, the lighting is even, the head stays still and the mouth is fully visible. Quiet room, clear speech, no music.`
+    - Length 0.45 s per word + 1.0 s at 25 fps, rounded up to the model's frame grid. LTX-2.5: 768x768, dev transformer +
+      distilled LoRA + x2 upscaler, two-stage pipeline, repository default sampler. MOVA-720p: 704x704, 50 steps, cfg 5,
+      shift 5 (repository defaults), `video_fps` 25.
+    - Label check normalisation: lower case, letters and apostrophes only. Seed 2 only for sentences that failed with seed 1.
+    - valid = devcrop npz exists and missing-frame fraction <= 0.05; validity = valid / label-verified clips. Readability,
+      sharpness, likeness on the label-verified clips (`g4.py score`, set a, `T2M2_G4=a21/<gen>/g5`). Added rule: fewer
+      than 15 of 30 sentences label-verified after 2 attempts = gate failed on yield (labels not reliable enough to train on).
+  - **Step-3 clip generation fixed 2026-11-12, before any S100 generation with an external generator** (`a21_gate_prep.py
+    S100`, `a21_gate.sbatch SET=S100`, `a21_post.py train`): the S100 sentences; first frames by the G5 rule but 100 templates
+    drawn from the same 217 s3 `a20_R_train` candidates with `random.Random(20261206)` (one per sentence, no reuse); same
+    prompt, length rule, sampler settings and label rule as the gate (2 attempts, whisper exact match); a clip enters the arm
+    if label-verified and its devcrop npz has <= 5 % missing frames. Dropped sentences are not replaced, so an arm can have
+    fewer than 100 clips; the count is reported. Arm name = generator (`ltx`, `mova`).
+  - **Step 10 (LTX-2.5 audio-to-video gate) details fixed 2026-11-12, before generation** (`a21_drive.py`, `ltx_a2v_gate.py`,
+    `a21_gate.sbatch GEN=ltx_a2v`). Started before the MOVA gate is scored (deviation from the frozen order: MOVA runs at
+    ~16 min per clip and blocks nothing else). The 30 gate sentences are excluded from `drive/final`, so their driving
+    audio is made with the same recipe: Higgs v2 base, the 3 stock voices round-robin, seed 1000 + i (attempt 2: 2000 + i),
+    whisper-large-v3 must match exactly (G5 label rule), HuBERT word timings, speech span stretched by the frozen pool factor
+    g = 1.4686 times jitter U[0.9, 1.1] (`random.Random(20261207)`), lead / tail silence drawn from real s3_train clips.
+    Video: same first frames and prompt as step 1, A2VidPipelineTwoStage repository defaults, seed 1, frame count from
+    the audio length; audio frozen and copied into the clip. Sentences without exact-match audio count against yield.
+  - **Step 11 (Wan2.2-S2V-14B gate) details fixed 2026-11-12, before generation** (`wan_gate.py`, `a21_gate.sbatch
+    GEN=wan_s2v`): the step-10 driving audio and first frames and the same prompt; repository s2v-14B defaults (40 steps,
+    guide 4.5, shift 3, unipc, area 1024*704, 80 frames per chunk, chunk count from the audio); seed 1. The model outputs
+    16 fps; clips are resampled to 25 fps by frame repetition (ffmpeg `fps=25`) before devcrop, so mouth motion has at most
+    16 distinct poses per second; reported, not corrected.
+  - **Correction 2026-11-12 (step 0):** the first diagnostic run read the npz `center` field as the mouth position in the
+    frame; it is in normalised crop coordinates (constant), so "centre offset" was degenerate. Fixed before interpretation:
+    crop centre (48, 48) mapped back through the inverse affine, offset from the frame centre / frame width. First report
+    kept as `a21/cov/report_v1_centre_bug.json`; `report.json` is the corrected run (job 22814023).
+  - **Step 5 design, fixed 2026-11-12 after step 0 and before any step-5 job** (Preyansh: "continue"). Step 0 flagged the
+    mouth's distance from the frame centre (and, weakly, brightness), i.e. how the phone is held, not face pose. So step 5
+    is a re-capture augmentation of real video, not face reenactment (deviation from PLAN 6.3 step 5 as first written).
+    **Arm F** = R + one phone-like re-capture of each of the 570 unique `a20_R_train` clips: the deliverable front end
+    `devcrop.py --rawaug 1 --rawaug-scale 1.0` warps the SOURCE frames before landmarking (camera-below perspective
+    0-0.25, roll N(0, 6 deg) + shake, shift N(0, 3 %) + shake, scale, motion blur, gain N(1, 0.15), gamma, contrast,
+    sharpening), then crops as on the phone. Kept if the crop has <= 5 % missing frames and the same frame count. Same
+    labels, same recipe and readout as the screen arms (`a21_run.sbatch`, `ARM=F`), seeds 1-5, R reused; "promising" =
+    F - R <= -25, then confirm on seeds 6-15. Descriptive: F - R inside each centre-offset tercile of the in-home clips.
+    Not known: whether Tianyu already tested `--rawaug` among his ~20 training factors (his README names only crop-level
+    augmentation in the shipped recipe). Code `a21/a21_rawaug.py`, `a21/a21_rawaug.sbatch`. Cap 4 GPU-h.
+  Outcome so far (2026-11-12, ~8 GPU-h; `a21/results.md`): screen arm R + 100 G0 clips 641 vs R 605, +36 [-12, 80], no
+  change; pre-training arm P 588, -17 [-75, 37], no change (P has 2,000 total updates vs 1,000 for R, no matched control).
+  Neither reaches -25, so no confirm run. Step 0: mouth offset from frame centre matters (ratio 2.23 [1.28, 3.94]);
+  brightness weakly (0.55 [0.26, 0.99]); the other nine do not.
+  Step 5 (arm F, 569 re-captured clips): 641 vs 605, +36 [-8, 77], no change; off-centre tercile -17, the other two +20
+  and +33 (descriptive). Closed at this dose.
+  Gates G5 (readability, real 0.231, bar 0.372, kill > 0.6): LTX-2.5 text-driven 0.314 PASS; LTX-2.5 audio-driven 0.753,
+  MOVA-720p 0.738, Wan2.2-S2V-14B 0.964, all killed. Step 3: R + 94 LTX-2.5 clips 640, +35 [-11, 82], no change
+  (open-vocab set +16 [1, 34], harm); mix arm R + 50 G0 + 48 LTX-2.5 clips 649, +44 [-7, 92], no change.
+  **A21 closed 2026-11-13 by the frozen stop rule (no promising arm), ~45 GPU-h.** Steps 6 / 6b / 7 / 8 / 9 / 12 not run.
+  - **Retrain for an extra test set (2026-11-13, Preyansh: "can we also test on other test sets", "okay continue"),
+    fixed before any job.** Checkpoints were deleted after evaluation, so every screen arm is retrained with the same
+    recipe and seeds 1-5 in `a21/runs2/` (training is not bit-reproducible, so the old sets are re-scored too and act as
+    a replication of the screen): R (retrained, the reference for runs2), G0s, P, F, ltx, mix, plus **R2k** = real only,
+    2,000 updates (same recipe, schedule over 2,000 updates), the matched-update control for P. Extra test set
+    `a21_v34_test` = `semg3_rcvx_20261110_v2/roles/dc_v34_test.jsonl` copied: 57 phone clips, 358 words, 2026-10-28
+    open-vocab v3.4 session, no sentence shared with `a20_R_train` or in-home. Rejected: `dc_real_all` (106 of 117
+    sentences in training, crop files missing), `dcm_` / `pk_v34_test` (same clips, other crops), `dc_s3_rainbow` (6 clips).
+    Same readout and reading rule per set; in-home stays primary. Score files `a21/score_runs2_<arm>.json`.
+  - **Step 6 design (LTX-2.5 I2V LoRA on the patient pool), fixed 2026-11-13 before any step-6 job** (Preyansh: "do it",
+    reopening A21 for PLAN 6.3 step 6 against my recommendation). Code `a21_lora_data.py` / `.sbatch`, `a21_lora_cfg.py`,
+    `a21_lora_train.sbatch`.
+    - Data: t2m2 pool role `gen_train` (882 clips: s3, s3ov, v34 and real sources; heldout30 sentences excluded; no in-home
+      frame, no test-role clip). Video = raw source at 25 fps, square crop of side min(W, H) centred on the median mouth
+      position (devcrop affine), 768x768, F frames = smallest 8k+1 >= last word end + 6 (video-CTC timings), capped at the
+      clip. Audio = Higgs v2 base TTS of the transcript (3 stock voices, 2 attempts, whisper exact match), retimed piecewise
+      onto the patient's video-CTC word timings (`align_words.py retime`), trimmed to F / 25 s. Caption = the gate prompt
+      with the transcript; trigger word `semg3person` prepended by the trainer. Clips without exact-match audio, timings or
+      >= 25 frames are dropped and counted.
+    - Training: shipped `configs/i2v_lora.yaml` (rank 32, alpha 32, attention modules of video, audio and cross-modal
+      blocks, lr 1e-4 linear, 2,000 steps, batch 1, first-frame probability 0.5, bf16); buckets 768x768 x {25 ... 169}
+      frames; no in-training validation; checkpoints every 500 steps; final checkpoint used, no checkpoint picking on
+      judge scores. Cap 30 GPU-h for step 6 in total.
+    - Gate: G5 on the heldout30 items (same first frames, prompt = `semg3person ` + gate prompt, same sampler, LoRA strength
+      1.0). Pass = G5 pass and readability below the zero-shot 0.314. Pass: the 100 S100 sentences are generated with the
+      LoRA (step-3 rules) and screened as arm `ltxL` (seeds 1-5, R = runs2 R, all five test sets). Fail: step 6 closed.
+    - **Outcome (2026-11-15): gate FAIL, step 6 closed.** 725 training clips, 2,000 steps; readability 0.459 (zero-shot
+      0.314), sharpness 0.626, syllables-per-word above the band. No S100 generation, no `ltxL` arm. ~3 GPU-h.
+      Details `a21/results.md`.
+  - **Step 6 exploratory sweep (2026-11-15, Preyansh: "continue with the cheaper checks and also vary the fixed recipe
+    as the settings might not work"), fixed before any sweep job. Exploratory: it reopens step 6 after its frozen fail,
+    and picks among checkpoints / settings by gate score, so a pass here is a lead to confirm, not a finding.**
+    Code `a21_lora_cfg.py` (VAR), `a21_lora_train.sbatch`, `a21_gate_prep.py` / `a21_lora_data.py` (A21_CROP).
+    - A, existing LoRA (no training): gate checkpoints step 500 and 1000 at strength 1.0, step 2000 at strength 0.5.
+    - B, retrained, 2,000 steps each, gate checkpoints 1000 and 2000 at strength 1.0; one change from the base run except
+      vidonly: `lowlr` lr 2e-5; `vidonly` no audio block (no audio loss), video-branch targets attn1 / attn2 / video FFN
+      (shipped video-only list), first-frame probability 1.0; `r128ff` rank 128 + video FFN targets; `c70` tighter crop,
+      square side 0.7 x min(W, H) for both training clips and gate first frames (`a21/gate_c70`, same sentences and
+      templates), with a zero-shot LTX-2.5 gate on `gate_c70` as its own reference.
+    - Same G5 gate, prompt prefix `semg3person `, same sampler. Lead = G5 pass and readability below the zero-shot
+      reference of the same framing (0.314; c70: its own zero-shot). A lead goes to the S100 screen (arm `ltxL`, seeds
+      1-5, runs2 R, all five sets) only after Preyansh's go, with the selection caveat recorded. No lead: step 6 stays
+      closed. Cap ~16 GPU-h (A 1.2, B 4 x 2 h training + 9 gates).
+    - **Outcome (2026-11-15): no lead, step 6 stays closed.** 12 gates, all FAIL; best vidonly step 1000 0.401 and base
+      step 2000 at w 0.5 0.346, both above zero-shot 0.314; c70 zero-shot 0.434, its LoRA 0.69-0.90. ~17.8 GPU-h.
+    - **Screen of base LoRA step 2000 at strength 0.5 (arm `ltxL`, 2026-11-15, Preyansh: "original LoRA at half
+      strength, step 2000 this is worth pursuing"), fixed before any ltxL job. Deviation: this setting fails G5
+      (sharpness 0.699 < 0.7) and is not below zero-shot readability (0.346 vs 0.314); it is screened by Preyansh's call
+      and was picked from 12 sweep gates, so a promising result needs a replication before it counts.** S100 sentences
+      generated with step-3 rules (`a21/S100gen` items, prompt prefix `semg3person `, LoRA
+      `train/checkpoints/step_02000` at 0.5, seeds 1 then 2 for label failures) -> `a21/ltxL_s100`, manifest
+      `a21/man/ltxL.jsonl`. Screen seeds 1-5 in `a21/runs2/ltxL` (same recipe), scored vs runs2 R on all five sets;
+      also read against runs2 arm `ltx` (zero-shot LTX clips, same sentences). Promising / harm rules as step 3.
+    - **Outcome (2026-11-16): not promising.** 97 clips; in-home +40 [-5, 87] vs R (zero-shot ltx +22), v34 -12
+      [-26, -1] (above the -25 bar), other sets no change. ~3.4 GPU-h.
+  Code: `a21/a21_prep.py`, `a21/a21_gen.sbatch`, `a21/a21_manifest.py`, `a21/a21_run.sbatch`, `a21/a21_score.py`, `a21/a21_cov.py`,
+  `a21/a21_cov_show.py`, `a21/a21_cov_arm.py`, `a21/a21_rawaug.py`, `a21/a21_rawaug.sbatch`, `a21/a21_gate_prep.py`,
+  `a21/a21_check.py`, `a21/a21_post.py`, `a21/a21_gate.sbatch`, `a21/ltx_gate.py`, `a21/ltx_a2v_gate.py`, `a21/a21_drive.py`,
+  `a21/mova_gate.py`, `a21/mova_env.sh`, `a21/wan_gate.py`, `a21/wan_env.sh`, `a21/a21_lora_data.py`, `a21/a21_lora_data.sbatch`,
+  `a21/a21_lora_cfg.py`, `a21/a21_lora_train.sbatch`.
+
+- A22 LTX-2.5 clip-length (pace) test (2026-11-16, Preyansh: "so can we work on this idea"; exploratory, reopens the A21 length rule
+  after the G5 pass). Finding: on the 30 gate sentences LTX-2.5 text-driven has active speaking span 3.42 s vs real 2.46 s
+  (median per clip ratio 1.46), tail silence 0.04 s vs 0.76 s, so it stretches speech to fill the 0.45 s/word + 1.0 s length we
+  set (`a21/pace.py`, `a21/pace.json`). Change: ONE variable, clip length. New rule = linear fit of real gate-clip total
+  duration on word count, `0.232 x words + 1.7` s (resid SD 0.6 s; real active fit `0.276 x words + 0.69`), same 8k+1 frame
+  grid, 25 fps. Everything else (first frames, prompt, seed 1 then 2, sampler, label rule, judge, G4 thresholds) as G5.
+  Items `a21/gate_pace/items.jsonl` (2,582 vs 3,182 frames total), output `a21/ltx_pace`, job 23423110 (first submit 23398463 failed: prep.json missing in gate_pace). Readout: G5 verdict and
+  likeness (spw band 0.296-0.587; zero-shot LTX 0.587, real 0.398), read against the zero-shot G5 (0.314) as reference. Descriptive;
+  no training arm unless readability <= 0.314 AND spw falls toward the band, and then only on Preyansh's go (A21 step 3 already
+  showed readable LTX clips do not lower WER).
+  **Outcome (2026-11-17): no lead.** Speech faster (spw 0.587 -> 0.474) but readability 0.314 -> 0.3722 (bar 0.372), sharpness 0.85 -> 0.785, G5 FAIL; no training arm. Details `a21/results.md`.
+
+- A23 Two more LTX-2.5 pace tests (2026-11-17, Preyansh: "no 1 and 2" after the A22 result and "it is still not fast enough"; exploratory, one variable
+  each versus the G5 gate, everything else as G5 and A22). A22 left spw 0.474 (real 0.398) at readability 0.3722.
+  - **A23a, shorter length rule:** fit of the real ACTIVE speaking span, `0.276 x words + 0.69` s (not total clip), 8k+1 grid, 25 fps;
+    2,086 frames total (A22 2,582, G5 3,182). Items `a21/gate_active`, output `a21/ltx_active`, job 23438098.
+  - **A23b, speed wording in the prompt:** "speaking clearly at a calm, natural pace" -> "speaking clearly and quickly, at a fast, brisk pace";
+    length rule unchanged (0.45 x words + 1.0 s, 3,182 frames). Items `a21/gate_fast`, output `a21/ltx_fast`, job 23438099.
+  - Readout for both: G5 verdict, readability (bar 0.372, zero-shot G5 0.314, A22 0.3722) and spw (band 0.296-0.587, real 0.398, A22 0.474).
+    Lead = G5 pass and readability <= 0.314 with spw below A22's 0.474. No training arm without Preyansh's go.
+  - **Outcome (2026-11-18): no lead, both G5 FAIL.** A23a spw 0.390 (real pace) but readability 0.557, range 0.292; A23b spw 0.594 (prompt does not speed it up), readability 0.355, sharp 1.32. Details `a21/results.md`.
+
 ## 11. Files
 | file | step |
 |---|---|
