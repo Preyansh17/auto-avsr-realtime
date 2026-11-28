@@ -2162,3 +2162,15 @@ synthetic-video round without a generator that closes the gap to real under a pa
   judge.py at its default beam 40 / CTC 0.1 (the stock judge's decode) for every recipe. Same decode for all recipes,
   so rankings, pairwise CIs, the V7 pick and the C1 fail stand; the absolute J WERs in 7.22.7-7.22.9 are beam-40 numbers
   and not comparable with J's beam-10 in-home readout (114 / 1,116).
+
+### 7.22.13 Literature: when synthetic video helps a downstream model (2026-11-28; meeting action item)
+`docs/investigations/lit-review-synvid-downstream-2026-11-28.md` (3 search angles + verifier, 15 sources re-opened, two
+re-checked by hand). In the regime of 7.22 (strong in-distribution reader fine-tuned on the target, synthetic still
+behind real) every analogue is null or small: dysarthric Whisper-large-v3 8.05 -> 7.47 dev WER with stroke worse
+(2505.12991, dev-selected), TORGO hybrid no better than real (2606.19823), driving gain shrinks from 0.21 to 0.05 m L2 as
+real data grows 8k -> 28k (2503.18108), generated-video pretraining turns negative at K=16 on UCF-101 (2505.19495); TTS-only
+ASR stays 1.46x real WER even at 2,500 h (2410.12279). Video-only VSR gains from synthetic lip video exist only on weak
+multi-speaker baselines (SynthVSR, AudioVSR). Usable leads, none with a strong prior: judge generators by train-on-synthetic /
+test-on-real rather than a stock reader (FID tracks utility at r 0.16, 1905.10887); keep a medium band of a real-vs-synthetic
+score rather than the easiest clips (2306.00998); lip-reader loss in the generator closes readability (TalkLip 23.43 vs real
+23.82 WER on LRS2) but was never tested as recognizer training data. No new experiment proposed from this alone.
