@@ -1785,6 +1785,9 @@ Real conf40: readability 0.158, speed 2.29, s / word 0.394.
   seed noise (heldout30 +0.024, conf40 -0.024). V7 mouth speed is now near real (2.49 vs 2.29; C4 1.88).
 - Unchanged: seconds per word (0.596 vs C4 0.549, real 0.394): the sentence still fills the whole clip.
 - V7 replaces C4 as the goal-1 generator setting. Goal 2 stays closed (7.19); any V7 training test needs a go.
+- Report page v12 (2026-11-27, Preyansh: "Add to report"): V7 in "In short", section 1 table (heldout30 + conf40 rows),
+  section 3 prompt table, a section 4 "One fix that worked" paragraph + conf40 table, a section 8 "Not tested" line,
+  footer sources 7.1-7.21. Numbers only, no new videos or sentence texts.
 
 Report page (2026-11-25, Preyansh: "Embed videos"): a private claude.ai report artifact answering the nine review questions
 holds 4 patient side-by-side videos, copied from the cluster: `a24/conf/pair/c_19_{real,mouth_real}_c4s1.mp4` (real |
@@ -2095,7 +2098,7 @@ Mean per-clip WER (cap 1), 3-seed sentence means; validity = devcrop-valid clips
 | c4home (C1) | 0.448 | 0.368 | +0.292 [+0.227, +0.357] | +0.161 [+0.090, +0.235] | 175/207 |
 
 - **Pick (frozen rule)**: lowest J mean = V7 0.165; V7 - V4 (runner-up) -0.004 [-0.042, +0.035] includes 0 -> higher
-  ApNet mouth speed on B70: V7 2.44 (h30 2.38, c40 2.49) vs V4 1.92 (1.95 / 1.90); C4 1.88; real 2.29 -> **GEN = V7**.
+  ApNet mouth speed on B70: V7 2.44 (h30 2.38, c40 2.49) vs V4 1.92 (1.95 / 1.90); C4 1.88; real 2.34 (h30 2.41, c40 2.29) -> **GEN = V7**.
 - The stock judge cannot separate C4 / V4 / V7 (all within 0.004) and puts them level with real; J separates them and
   keeps every generator >= 0.09 behind real. Stock vs J cell Spearman 0.72. Under J the zero-shot one-stage pipeline is
   clearly worse than any LoRA recipe, and the gap to real for the best recipe (+0.09) is the number D has to overcome.
@@ -2153,3 +2156,9 @@ arm - T0, paired clip bootstrap:
 Tianyu's hypothesis that same-day gains come from shared topic / vocabulary: E found unseen-vocabulary errors are a
 minority; D's not-test-derived conversational pool gives no gain at any share. Nothing here supports another
 synthetic-video round without a generator that closes the gap to real under a patient-tuned judge.
+- **Review corrections (2026-11-27, adversarial review of a22 code + 7.22 claims; trainer patch, leak / meeting rules and
+  scoring statistics found sound)**: (1) 7.22.9 real ApNet speed corrected to the B70 pool 2.34 (was the conf40-only
+  2.29); pick unchanged. (2) **Decode deviation**: 7.22.2 froze J at beam 10 / CTC 0.1, but `b22_judge.sbatch` ran
+  judge.py at its default beam 40 / CTC 0.1 (the stock judge's decode) for every recipe. Same decode for all recipes,
+  so rankings, pairwise CIs, the V7 pick and the C1 fail stand; the absolute J WERs in 7.22.7-7.22.9 are beam-40 numbers
+  and not comparable with J's beam-10 in-home readout (114 / 1,116).
