@@ -2174,3 +2174,320 @@ multi-speaker baselines (SynthVSR, AudioVSR). Usable leads, none with a strong p
 test-on-real rather than a stock reader (FID tracks utility at r 0.16, 1905.10887); keep a medium band of a real-vs-synthetic
 score rather than the easiest clips (2306.00998); lip-reader loss in the generator closes readability (TalkLip 23.43 vs real
 23.82 WER on LRS2) but was never tested as recognizer training data. No new experiment proposed from this alone.
+
+### 7.22.14 Is the day effect vocabulary? (2026-11-28, 0 GPU; Preyansh: "the other days have different words than the test day ... if we can generate a lot of synthetic data then we should be able to generalize to a day")
+`a22/code/vocab_check.py` (CPU job, `a22/e/vocab_check.json`), T0 soup a0.75 + chain (93 errors), U = word absent from the
+T training text (t_s3_train + t_s3ov_train + t_real_all):
+
+| day | clips | WER | U share of words | errors on U words | error rate on seen words |
+|---|---|---|---|---|---|
+| 10-28 | 47 | 7.5 % | 15 % | 4 / 43 | 4.8 % |
+| **10-29** | 21 | **17.8 %** | 14 % | 6 / 17 | **14.3 %** (14 / 98) |
+| 10-30 | 62 | 9.8 % | 18 % | 10 / 61 | 7.2 % |
+| 10-31 | 15 | 3.8 % | 18 % | 1 / 14 | 0.0 % |
+| 11-02 | 24 | 5.8 % | 14 % | 1 / 22 | 3.1 % |
+| 11-03 | 14 | 3.4 % | 18 % | 1 / 16 | 1.5 % |
+| 11-04 | 10 | 5.2 % | 12 % | 0 / 7 | 0.0 % |
+
+- **The day effect is not vocabulary**: the share of unseen words is flat across days (12-18 %), while the error rate on
+  words the model already knows ranges 0-14 %. The worst day (10-29) is bad mainly on seen words (14 of its 21 errors).
+- **D already tested the vocabulary idea for half of the reachable errors**: the V7 pool D trained on (1,051 kept
+  sentences) contains 72 of the 180 unseen-word tokens, covering 11 of the 23 chain errors on unseen words; D was null.
+  X[:5000] would cover 13 / 23 (+1), and the entire SBCSAE + Taskmaster-1 vocabulary (19,185 words) 18 / 23. So any
+  conversational corpus can reach at most ~18 of 93 errors (19 %), without counting how many it would actually fix.
+- Consistent with earlier real-data evidence: 7.21 HW1 (real in-home clips from other days, no gain on new days: +3 / +1)
+  and the word-level split (real home clips fix seen words, not unseen ones); A18 real-video oracle ceiling ~4-5 errors.
+- Limits: 193 clips, 7 days, per-model seed noise ~13 errors; effects under ~10 errors cannot be seen. The generator gap
+  (+0.09 J WER) means synthetic clips teach less than real ones, but real clips of other days did not generalize either.
+
+## 7.23 Directions beyond synthetic video: screener tests 1-4 (2026-11-28; Preyansh: "Yes, run them")
+A directions workflow (3 generators + screener, `wf_0aaa2a17-b78`) ranked new levers by (gain x confidence) / cost; the
+top four cheap ones run here. Code `asr_aug/synvid/a23/`, cluster `/scratch/pa2753/synvid/a23/`. Model = T0 soup a0.75
+(rebuilt from seeds 1/3/7/42; the stock decode must reproduce the a25 predictions clip for clip), beam 10, CTC 0.1,
+n-best 20, Qwen chain as a25_chain.py (baseline in-home 117 plain / 93 chain of 1,116 words). Offline confirmation set =
+a19_s3_oov + a19_s3_test + a19_s3ov_test + a21_v34_test + t_val65 (255 clips, read sessions, no app context).
+
+### 7.23.0 Pre-registration (written before any job ran)
+- **T1 word-count prior in the chain.** Candidate score = vsr + 0.5 lm + w log N(n_words; a + b d, sigma^2), d = clip
+  duration (frames / 25; primary, available on every set), secondary d = button hold time (in-home only). (a, b, sigma)
+  fit on training-role references only: live = t_real_all for in-home, read = t_s3_train + t_s3ov_train for offline.
+  w in {0, 0.5, 1, 2, 4, 8} picked leave-one-day-out on in-home (ties -> smaller). Pass: chain <= 85 AND D + I <= 32 AND
+  S <= baseline chain S AND the offline pooled re-rank with the prior (median LODO w) is no worse than without. Stop flags
+  (report, no tuning): < 25 % of del/ins clips have a word-count mismatch, or residual SD of words given d > 1.2.
+  Hold times exist only for in-home (187 / 193), so the hold variant has no offline check.
+- **T2 multi-view decode.** 9 fixed views: id, speed 0.9 / 1.1 (training resampler), 88-window shifts of 3 px in x and y
+  (4 views), drop first / last 2 frames. Union of candidates; each candidate force-scored under every view (same quantity
+  as the beam score; checked against the beam score on 5 clips, fail if > 0.05); mean over views; chain on the top 10.
+  Pass: chain <= 83 AND offline pooled plain errors below stock AND the off-centre tercile (6.6 step 0 covariate)
+  improves more than the near-centre tercile. Fail = stop, no tuning loop.
+- **T3 test-time re-crop.** Premise corrected before running: "every in-home crop is clamped at the full 1080 width"
+  (7.22.4) is about the C1 LTX first frame, not the decode crop. devcrop warps each frame to a mean face, so the decode
+  crop is mouth-centred and scale-normalised already. T3 therefore starts as a CPU check: share of 96-box pixels that fall
+  outside the source frame. VOID if < 10 % of in-home clips have > 2 % such pixels; only then a padded re-crop is built.
+- **T4 BatchNorm statistics refresh (visual front end only, weights frozen, no labels).** Modes: per-clip, same-day
+  (transductive), causal (same-day clips strictly earlier; primary, deployable). Full replacement of running stats by the
+  average over adaptation clips. Pass (causal): plain <= 107 AND chain <= 85 AND 10-29 chain errors fall AND offline
+  pooled plain <= stock + 1.
+- **T5 bigger re-ranking LM (added 05:05, before its job ran; goal "improve WER").** The in-home chain has only ever used
+  Qwen2.5-0.5B (the 1.5B rescoring in 3.4 was audio ASR). gemma-4-E2B-it is already on the cluster (no download). Same
+  chain (top 10, app45, tidy), score = vsr + lam gemma, lam in {0.25, 0.5, 0.75, 1, 1.5} leave-one-day-out (primary);
+  vsr + 0.5 qwen + lam gemma descriptive. Pass: chain <= baseline qwen chain - 8 AND offline pooled gemma re-rank (empty
+  context, median LODO lam) <= qwen re-rank. `a23/code/a23_lmbig.py`, job 24968814 (ltx env, transformers 5.14; the qwen
+  arm is recomputed there and must reproduce 93).
+- **T3 check came back LIVE (a23_crop.py, job 24969480, 05:25)** -> **T3r, pre-registered before any decode**: devcrop's
+  warpAffine uses BORDER_CONSTANT 0, so where the mouth box reaches past the camera frame the decode crop is black. Fill
+  those pixels at test time (exact mask from the stored matrix: bilinear sample touches outside the image). Primary fill
+  `rep` = edge propagation (approximates BORDER_REPLICATE, a one-line phone change); `gray` = .421*255 (normalised 0),
+  descriptive. Clips without such pixels keep the original npz. T0 soup, views id, bn stock, chain as a25. Pass: chain
+  <= 85 AND chain errors in the 44 clips with oof_frac > 0.02 fall by >= 25 % (36 -> <= 27) AND no offset tercile worsens
+  by > 3 AND the unchanged clips' predictions are identical to the stock decode. No offline check is possible (no read
+  clip has an out-of-frame pixel), so a pass needs new home data or the phone change to confirm.
+- All comparisons: paired clip bootstrap 10k, seed 0. 193 clips give about +-20 errors and seed noise is about 13, so any
+  in-home pass is a suggestion until the offline sets agree; a pass on T1 has only LODO behind it.
+
+### 7.23.1 T5 result: gemma-4-E2B-it re-ranks worse than Qwen2.5-0.5B (2026-11-28 05:21, job 24968814, `a23/score/t5_T0.json`)
+T0 soup n-best, same chain text. The qwen arm recomputed in the ltx env (transformers 5.14, torch 2.13, A100) gives 92 vs
+a25's 93 (one near-tie flips across library versions); comparisons below are inside this one job.
+
+| in-home (1,116 words) | errors | S / D / I |
+|---|---|---|
+| plain beam | 117 | |
+| vsr + 0.5 qwen (deployed chain) | 92 | 53 / 28 / 11 |
+| vsr + lam gemma, LODO (every day picks lam 0.25, the smallest) | 102 | 61 / 27 / 14 |
+| vsr + 0.5 qwen + lam gemma, LODO (every day picks lam 0) | 92 | same as qwen |
+| gemma at fixed lam 0.25 / 0.5 / 0.75 / 1 / 1.5 (descriptive) | 102 / 120 / 130 / 145 / 161 | |
+| sentence oracle of the top 10 | 39 | |
+
+gemma - qwen +10 [-1, 23]. Offline pooled (1,498 words, empty context): plain 77, qwen 74, gemma 73, combo 75. **T5 FAIL**:
+the instruction-tuned 2B-effective Gemma is a worse sentence scorer for this patient's text than the 0.5B base Qwen, and
+adds nothing on top of it. A bigger *base* LM (e.g. Qwen2.5-7B) would need a ~15 GB download (not done; asks first).
+
+### 7.23.2 T3 check LIVE, T1 fail, chain numerics amendment (2026-11-28 05:20-05:26)
+**T3 check (`a23/code/a23_crop.py`, CPU job 24969480, `a23/cov/crop_check.json`): the in-home decode crops ARE cut at the
+camera frame.** Where the 96 mouth box (in the 256 mean-face frame) maps outside the source image, warpAffine fills black
+(BORDER_CONSTANT 0; 82,917 / 82,917 such pixels are exactly 0 in the stored gray96 of the first clip checked). The C1
+premise was wrong in its source but right in substance.
+
+| set | clips | clips with > 2 % out-of-frame pixels | > 5 % |
+|---|---|---|---|
+| in-home | 193 | **44 (23 %)** | 28 |
+| t_real_all (iPhone 15 Pro live, in training x4) | 112 | 7 | 2 |
+| every read set (s3, s3ov, v34 train/test, OOV50, val65) | 787 | 0 | 0 |
+
+| in-home group (T0 soup) | clips | words | plain errors | chain errors | chain rate |
+|---|---|---|---|---|---|
+| out-of-frame <= 2 % | 149 | 898 | 76 | 57 | 6.3 % |
+| **out-of-frame > 2 %** | **44** | **218** | **41** | **36** | **16.5 %** |
+
+So 39 % of the chain errors sit in 23 % of the clips, and those clips are the ones the reader never saw in training (the
+6.6 step-0 "mouth far from centre" covariate is partly this: Spearman 0.45 with the out-of-frame share). By day the
+>2 % clips are 7 / 5 / 19 / 5 / 6 / 1 / 1 of 47 / 21 / 62 / 15 / 24 / 14 / 10. Descriptive (no CI); T3r tests the fix.
+Refill (`a23_refill.py`, CPU job 24969850): 103 clips have at least one such pixel, 2.45 M pixels filled, 98.8 % of them
+exactly black before (the rest are bilinear edge blends).
+
+**T1 FAIL (job 24969481, bf16; report flagged validation_failed for the chain-93 check, numbers below are internal to the
+job).** Leave-one-day-out picks w = 0 on all 7 days, so chain+prior = chain (89 = 89); hold-time variant 97 (+8 [2, 16]).
+Fixed w (descriptive): 0 / 0.5 / 1 / 2 / 4 / 8 -> 89 / 94 / 93 / 101 / 97 / 125. Stop flag hit: residual SD of word count
+given clip duration 1.78 words (> 1.2); hold time = clip duration (r 0.9993, median offset 0.55 s), so the log adds
+nothing the encoder does not already see. Fits: live words = 0.54 + 2.45 s (sigma 2.0), read -1.88 + 2.36 s (sigma 1.29).
+Closed.
+
+**Amendment (before any T2 / T3r / T4 readout): chain numerics.** The same T0 n-best gives chain 93 (a25, bf16), 92 (T5
+job, ltx env) and 89 (T1 job, latentsync env, A100): Qwen log-probs differ by up to 0.57 nats between runs (median 0,
+p90 0.12) and near-ties flip. Re-ranking noise from numerics alone is therefore ~4 errors. From here every a23 readout
+scores the LM in fp32 (`DTYPE=fp32`) and every chain threshold is relative to the baseline chain bc computed in the same
+run: T1 <= bc - 8 and D+I <= bc's D+I - 7; T2 <= bc - 10; T3r and T4 <= bc - 8 (T4 plain <= 107 unchanged; the beam is
+deterministic on one GPU type). T1 is rerun in fp32 (job 24969945) for the record.
+- **T1 fp32 rerun (job 24969945)**: baseline chain 93 = a25 exactly (fp32 removes the numerics noise; plain 117). Chain +
+  duration prior LODO 95 (55 / 28 / 12; picks w = 0 on 6 days, 1 on 11-03); hold variant 98. Offline pooled: prior changes
+  nothing (77 / 74). **T1 FAIL confirmed, closed.** Decodes for T2 / T3r / T4 + stock check submitted 05:54 (soup built on
+  BigPurple, job 30276631, md5 3bf26624..., copied to Torch): 24972001 stock, 24972002 tta, 24972003-05 bn causal /
+  sameday / perclip, 24972006-07 fill rep / gray; all pinned to a100, torch_pr_39_tandon_advanced.
+
+### 7.23.3 T4 result: BatchNorm statistics refresh hurts (2026-11-28 06:11, jobs 24972098-100, a100, `a23/runs/bn_*`)
+Visual front end has 20 BatchNorm layers (stem + 16 in blocks + 3 downsample), all refreshed; weights frozen, no labels.
+Plain beam errors (T0 soup stock: in-home 117 / 1,116; offline pooled 77 / 1,498):
+
+| mode | in-home | offline pooled | s3ov_test | v34_test | val65 |
+|---|---|---|---|---|---|
+| stock (a25) | 117 | 77 | 24 | 22 | 22 |
+| causal (primary; same-day earlier clips) | **142** | 77 (offline = stock by design) | 24 | 22 | 22 |
+| same-day (transductive) | 141 | 94 | 30 | 28 | 27 |
+| per-clip | 135 | 96 | 32 | 29 | 26 |
+
+**T4 FAIL (plain <= 107 required; every mode is worse than stock by 18-25 errors in-home and per-clip / same-day also
+harm the read sets by 17-19).** The front end needs its training statistics; recording-condition shift is not a
+BatchNorm-statistics shift that can be re-estimated from ~70-frame clips or one day. Closed, no tuning (pre-registered).
+
+### 7.23.4 T6 pre-registration: train the reader to ignore out-of-frame wedges (2026-11-28 06:20, before any job ran)
+The reader never saw spatial black wedges in training (time masking blanks whole frames; the affine shake pads with
+border replicate), but 23 % of in-home crops carry one. T6 = T0 recipe (a25_t.sbatch flags exactly) + `--aug-oof 0.3`:
+with probability 0.3 per training clip, a black (0) half-plane enters the 96 box from one edge (side uniform, tilt
++-20 deg, depth 2-35 % of the box at clip start and end, linear drift), after the photometric family and before the 88
+crop (`a23/code/a23_patch_t6.py` -> `a23/code/train/`; with `--aug-oof 0` the patched trainer is the T0 path exactly, no
+extra random draws). Test crops unchanged (deployable without a phone change). Control **T0t** = the same patched
+trainer with `--aug-oof 0`, same seeds, trained on Torch, so hardware and rerun noise are matched (T0 itself was trained
+on BigPurple). Seeds 1/3/7/42 -> uniform soup + WiSE 0.75 (a25_soup.sbatch), fp32 chain.
+Primary: T6oof - T0t. Pass: chain <= T0t chain - 8 AND offline pooled plain <= T0t + 2 AND chain errors in the 44 clips
+with > 2 % out-of-frame pixels fall. T0t - T0 is reported as the rerun-noise reference.
+
+### 7.23.5 T3r result: filling the out-of-frame pixels does not fix those clips (2026-11-28 06:18, decodes 24972095-96, readout 24975411, `a23/score/t3r.json`)
+Stock decode first reproduced the a25 T0 soup predictions on all 448 clips, n-best included (job 24972094), so the
+harness is exact. fp32 chain, baseline = that stock decode (plain 117, chain 93):
+
+| fill | plain | chain [95 % CI vs stock] | 44 clips > 2 % out-of-frame: plain / chain (stock 41 / 36) | offset terciles chain change |
+|---|---|---|---|---|
+| rep (edge propagation, primary) | 121 | 89, -4 [-15, 5] | 45 / 33 | 0 / +2 / -6 |
+| gray (.421*255) | 119 | 90, -3 [-13, 4] | 42 / 33 | 0 / 0 / -3 |
+
+**T3r FAIL** (chain <= 85 and the 44-clip group <= 27 both missed). The black wedge itself is not what makes those
+clips hard: with the pixels filled the beam is no better (plain +2 / +4), and the 3-error chain gain is inside noise.
+The high error rate of the out-of-frame clips is the framing (face close to the camera, mouth near the frame edge,
+low angle), not the fill value. No phone border-mode change is recommended on this evidence. T6 (training with wedges)
+was submitted before this readout and runs as pre-registered.
+
+### 7.23.6 T6 result: wedge-trained reader -6 vs its control, not significant, not via the wedge clips (2026-11-28 07:40)
+Soups a0.75 (a25_soup.sbatch, jobs 24975294 / 24975304), fp32 chain (readouts 24982309, 24982538; the second has
+baseline T0t, so its "plain != 117" validation line is expected and the numbers stand):
+
+| model (4-seed soup) | in-home plain | chain | 44 out-of-frame clips chain | offline pooled plain / chain |
+|---|---|---|---|---|
+| T0 (BigPurple, a25) | 117 | 93 | 36 | 77 / 74 |
+| T0t (same recipe, Torch rerun; control) | 120 | 89 | 33 | 78 / 73 |
+| **T6oof (+ wedge aug 0.3)** | 114 | **83** | 32 | 77 / 67 |
+
+T6oof - T0t: chain -6 [-19, 5], plain -6 [-16, 2]. T6oof - T0: chain -10 [-22, -1]. Rerun noise T0t - T0: chain -4
+[-10, 1], plain +3. **T6 FAIL as pre-registered** (chain <= T0t - 8 = 81 missed by 2; offline no harm, group fell by
+only 1). The direction is positive on every summary, but the mechanism is not supported: almost none of the gain is in
+the out-of-frame clips. Read as "maybe a small general regulariser", inside rerun noise.
+
+**Replication R2 (pre-registered here, before any R2 job):** both arms again on seeds 2 / 4 / 5 / 6 (same flags), new
+4-seed soups. T6 is confirmed only if R2's T6oof - T0t chain diff <= 0 AND the pooled two-pair paired clip bootstrap
+(per-clip sum of the R1 and R2 differences, 10k, seed 0) has CI upper < 0. Secondary (descriptive, same jobs): 8-seed
+soups per arm (seeds 1 2 3 4 5 6 7 42) vs the 4-seed soups.
+
+### 7.23.7 T2 and T6 replication results (2026-11-30 02:03, one fp32 readout, job 25159446, `a23/score/final723.json`)
+Torch was unreachable 2026-11-28 08:40 to 2026-11-30 01:50 (outage, then a new Microsoft device-code login); every job
+had finished on 11-28. All 8 R2 trainings reached step 1000 (T6oof seeds 2 and 4 were pre-empted once and resumed).
+One chain job scores every model against the same stock baseline (plain 117, chain 93 = a25), so all rows are comparable.
+
+| model | seeds | in-home plain | chain | offline pooled plain / chain |
+|---|---|---|---|---|
+| T0 stock (BigPurple, a25) | 1 3 7 42 | 117 | 93 | 77 / 74 |
+| T2 tta (T0 + 9 views, mean forced score) | 1 3 7 42 | 118 | 95 | 76 / 71 |
+| T0t (same recipe, Torch) | 1 3 7 42 | 120 | 89 | 78 / 73 |
+| T6oof (wedge aug 0.3) | 1 3 7 42 | 114 | 83 | 77 / 67 |
+| T0tR2 | 2 4 5 6 | 115 | 86 | 80 / 72 |
+| T6oofR2 | 2 4 5 6 | 123 | 91 | 82 / 71 |
+| T0t8 (8-seed soup, descriptive) | all 8 | 117 | 85 | 80 / 71 |
+| T6oof8 (8-seed soup, descriptive) | all 8 | 113 | 90 | 80 / 70 |
+
+- **T2 FAIL**: chain 95 (needs <= 83), +2 [-6, 12] vs stock; offline plain 76 < 77 met; the off-centre tercile gained 2
+  and the near-centre tercile lost 4. The union of 9 views has a better candidate oracle (33 vs 39) but the mean forced
+  score ranks them no better. Closed, no tuning.
+- **T6 not replicated, FAIL**: R2 T6oofR2 - T0tR2 chain **+5** (rule needs <= 0), plain +8. Pooled R1 + R2 (`a23_pool.py`,
+  per-clip sum of both differences, 10k, seed 0): chain -1 [-18, 16], plain +2 [-7, 12]. 8-seed soups (descriptive):
+  T6oof8 - T0t8 chain +5. The R1 -6 was rerun noise. Closed.
+- **What R2 shows instead (descriptive):** three 4-seed soups of the *same* T0 recipe give chain 93 / 89 / 86 and plain
+  117 / 120 / 115. Soup-to-soup spread (7 chain errors) is as large as every effect tested in 7.22-7.23, so a single
+  soup vs single soup comparison cannot resolve anything below ~8 errors. T0t8 - stock chain -8 [-19, -1] is one of
+  several descriptive pairs and is not claimed.
+
+### 7.23.8 T7 pre-registration: output-level ensemble of the existing soups (2026-11-30 02:07, before any T7 job)
+Rationale: the models differ by up to 7 chain errors at the same recipe, so averaging their *outputs* (not weights) should
+cut that variance and usually lowers error. Members = **all five** 4-seed soups that exist (T0 stock, T0t, T6oof, T0tR2,
+T6oofR2), none chosen by test score; the 8-seed soups are left out because they are weight averages of the same seeds.
+No training. Code `a23/a23_ensdec.py` (one job, imports a23_decode: each member's beam search with id view, union of all members'
+top-20 distinct candidates keyed by normalised text, every candidate force-scored by every member, per-candidate member
+scores and producing members saved) + `a23/a23_ens.py` (CPU: builds usr2_eval-format predictions per ensemble; score =
+mean of member forced scores over the candidates produced by the ensemble's own members). Ensembles: **E5** = all five
+(primary); **E2a** = {T0t, T6oof} (R1 soups); **E2b** = {T0tR2, T6oofR2} (R2 soups). Checks: forced score vs h.score on
+the first 5 clips per member (fail > 0.05), and each member alone (own candidates, own scores) must reproduce its stored
+top-1 on >= 445 / 448 clips (rebuilt WiSE checkpoints = the evaluated ones). fp32 chain, baseline stock in the same run.
+**Pass (all):** E5 chain <= bc - 10 (83) AND E5 vs stock chain paired bootstrap CI upper < 0 AND E5 offline pooled
+plain <= stock (77) AND E2a chain <= mean(T0t, T6oof chain) AND E2b chain <= mean(T0tR2, T6oofR2 chain) (ensembling
+helps in both independent pairs). Fail = stop, no member or weight tuning. Cost if it passes: 5 encoder + decoder passes
+per clip at inference (server side); a distillation or 2-member follow-up would be a new pre-registration.
+- **Amendment 7.23.8a (2026-11-30 02:11, T7 job 25161350 still pending, no T7 output exists).** An adversarial review
+  (workflow `wf_44ad0188-06f`: code and rule-implementation reviewers found no defect; methodology reviewer found these)
+  showed the rule above was weak: the -10 bar equals the best single member (T6oof, 83) and its CI was already < 0 vs
+  stock; stock is the worst member (regression to the mean); the e2a / e2b guards pass about half the time by chance; the
+  bar was written with every member's test score known. **Replaced, before any T7 output, by (all required):**
+  (1) E5 chain <= min of the five members' chain AND <= their mean - 5 (members scored in the same run);
+  (2) paired clip bootstrap of E5 vs the per-clip mean of the five members' chain errors, CI upper < 0;
+  (3) E5 in-home plain <= mean of the members' plain (the gain is not only from the re-rank);
+  (4) offline pooled: E5 plain <= stock (77) AND E5 chain (re-rank, empty context) <= the members' mean;
+  (5) e2a <= min(T0t, T6oof) AND e2b <= min(T0tR2, T6oofR2) (each 2-model ensemble beats its better member).
+  Descriptive: E5 vs stock; oracle of E5 vs members (the union pool is larger than any member's, so a pass is checked
+  against "bigger pool" by the oracle row). Disclosure: thresholds were set with the members' test numbers known, so even
+  a pass is a suggestion until new in-home days agree. Implemented in `a23_chain.py` (block `t == "e5"`); dry run on
+  stand-in tags (CPU job 25161583) checks the code path only.
+
+### 7.23.9 T7 result: the ensemble decodes better but re-ranks worse (2026-11-30 03:10, jobs 25161350 + 25161667, `a23/score/t7.json`)
+Harness exact: forced score = beam score to 2.3e-5 on 500 candidates; each member alone reproduces its stored top-1 on
+448 / 448 clips (rebuilt WiSE checkpoints = the evaluated soups). Union of five members' top-20: 32.7 candidates per
+in-home clip. fp32 chain, all in one run:
+
+| model | in-home plain | chain | re-rank helps / hurts (clips) | top-10 oracle | offline plain / chain |
+|---|---|---|---|---|---|
+| five members (stock, T0t, T6oof, T0tR2, T6oofR2) | 117 / 120 / 114 / 115 / 123 (mean 117.8) | 93 / 89 / 83 / 86 / 91 (mean 88.4) | 20-25 / 2-5 | 34-39 | 77-82 / 67-74 |
+| **E5 (all five)** | **112** | **96** | 19 / 7 | 34 | 77 / 73 |
+| E2a (T0t + T6oof) | 114 | 90 | 23 / 5 | 35 | 78 / 74 |
+| E2b (T0tR2 + T6oofR2) | 120 | 91 | 22 / 7 | 33 | 82 / 74 |
+
+**T7 FAIL (7.23.8a):** (1) chain 96 vs min 83 / mean - 5 = 83.4 no; (2) vs per-clip member mean +7.6 [0.0, 17.4] no;
+(3) plain 112 <= 117.8 yes; (4) offline chain 73 > 71.4 no; (5) e2a 90 > 83, e2b 91 > 86 no. Vs stock (descriptive):
+chain +3 [-5, 14], plain -5 [-15, 3]. Mechanism (label-free): averaging packs the top-10 closer (median top-1 to top-10
+score gap 7.5 vs 7.9-8.2 for every member), so at the fixed LM weight 0.5 the re-ranker overrides the reader more
+often and hurts 7 clips. The ensemble's better beam (best plain of any model) is lost in the chain. Re-tuning the LM
+weight for the ensemble would be a new, post-hoc test on the same 193 clips; not run (pre-registered: no weight tuning).
+
+### 7.23.10 Where 7.23 stands (2026-11-30)
+Seven screener tests plus one replication, all pre-registered, none confirmed: T1 word-count prior, T2 multi-view decode,
+T3r out-of-frame fill, T4 BatchNorm refresh, T5 gemma re-rank, T6 wedge augmentation (R1 -6, R2 +5, pooled -1
+[-18, 16]), T7 output ensemble. The deployed chain (T0 soup + Qwen2.5-0.5B, 93 / 1,116) stays. The binding constraint
+is measurement: three soups of one recipe span 86-93 chain errors, and 193 clips give a paired CI of about +-10, so
+effects under ~8 errors cannot be seen on this test set. What could still move it: (a) new in-home recording days
+(more test clips is the only thing that shrinks both noise terms); (b) a bigger *base* re-ranking LM (only
+Qwen2.5-0.5B and gemma-4-E2B-it are on the cluster; Qwen2.5-1.5B / 3B is a 3-6 GB download, not done without OK). Update: (b) was run as T8 (7.23.11-12) and failed; (a) remains.
+
+### 7.23.11 T8 pre-registration: a bigger base re-ranking LM (2026-11-30, before any T8 score; Preyansh: "Yes, download")
+Qwen/Qwen2.5-3B (base, revision 3aab1f19, 6.2 GB, Qwen Research License = non-commercial research use) downloaded to
+`/scratch/pa2753/synvid/models/Qwen2.5-3B`. T8 = the deployed chain exactly (`a23_chain.py`: first 10 distinct n-best
+entries, app45 context, tidy, vsr + 0.5 lm, fp32) with only `--lm` swapped from Qwen2.5-0.5B to Qwen2.5-3B, separate LM
+cache `a23/lm3b`. No weight tuning, no grid. Applied to the n-best of all five 4-seed soups (stock, T0t, T6oof, T0tR2,
+T6oofR2), so the LM swap is measured five times on the same 193 clips; the 0.5B reference = `a23/score/t7.json`
+(same files, fp32). Evaluated by `a23_t8.py` (per-clip counts from both reports). **Pass (all):**
+(1) stock n-best: chain 3B <= chain 0.5B - 8 (93 -> <= 85);
+(2) stock n-best: paired clip bootstrap of 3B - 0.5B (10k, seed 0), CI upper < 0;
+(3) the other four soups: 3B <= 0.5B on each, AND mean difference over the four <= -5;
+(4) offline pooled (stock n-best, empty context): 3B chain <= 0.5B chain (74).
+Descriptive: pooled bootstrap of the per-clip sum of the five differences; plain is unchanged by design. A pass makes
+3B the re-ranker candidate (cost: ~6x the LM compute of 0.5B per clip on the server); fail = closed, no other LM size.
+- **Amendment 7.23.11a (before reading any T8 output; review workflow `wf_80316931-6fe`).** Operative thresholds are the
+  evaluator's relative ones on the fp32 0.5B reference `t7.json` (stock chain 93 there). Guards added to `a23_t8.py`:
+  same offline pool in both reports (255 clips, same roles, same offline plain); the 3B cache must hold LM scores that
+  differ from the 0.5B cache (catches a silent reuse of 0.5B scores, which would read as a fake null); per-soup counts of
+  clips whose chain changed. The four other soups are correlated checks on the same clips, not independent replications;
+  the pooled 5-soup CI is reported next to the verdict. Scope: a FAIL closes only "3B dropped in at weight 0.5", not
+  bigger LMs in general. Exploratory, never a pass criterion: label-free scale ratio r = median within-clip SD of 3B LM
+  scores / 0.5B's (stock in-home top-10), and the chain re-picked at lam = 0.5 / r for both LMs (only shown if the
+  re-pick code first reproduces both reports' lam 0.5 counts exactly).
+
+### 7.23.12 T8 result: Qwen2.5-3B re-ranks worse than 0.5B on every soup (2026-11-30 09:28, job 25199062, `a23/score/t8_qwen3b.json`)
+Guards held: 1,930 / 1,930 shared candidate LM scores differ between the two caches (real 3B scores), same offline pool.
+
+| n-best of | plain | chain 0.5B | chain 3B | 3B - 0.5B | clips better / worse | offline chain 0.5B / 3B |
+|---|---|---|---|---|---|---|
+| stock | 117 | 93 | 99 | +6 [-5, 16] | 4 / 12 | 74 / 74 |
+| T0t | 120 | 89 | 95 | +6 | 6 / 14 | 73 / 76 |
+| T6oof | 114 | 83 | 92 | +9 | 3 / 12 | 67 / 71 |
+| T0tR2 | 115 | 86 | 94 | +8 | 3 / 12 | 72 / 77 |
+| T6oofR2 | 123 | 91 | 102 | +11 | 2 / 13 | 71 / 82 |
+
+**T8 FAIL** (clauses 1-3 fail, 4 holds on stock only). Pooled five-soup per-clip sum +40 [1, 79] (correlated checks,
+descriptive). Exploratory (7.23.11a, not a criterion): the 3B scores are not differently scaled (within-clip SD ratio
+1.02, lam' = 0.49); re-picked at 0.49 the 3B chain is still +6 to +11 on every soup (the re-pick reproduced every lam 0.5
+count exactly first). So the bigger base LM is a worse judge of this patient's sentences, not a mis-weighted one; with
+T5 (gemma-4-E2B-it worse) this closes "bigger general LM" for the in-home re-rank. Qwen2.5-3B stays on the cluster
+(`models/Qwen2.5-3B`, 5.8 GB).
