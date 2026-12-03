@@ -2491,3 +2491,283 @@ descriptive). Exploratory (7.23.11a, not a criterion): the 3B scores are not dif
 count exactly first). So the bigger base LM is a worse judge of this patient's sentences, not a mis-weighted one; with
 T5 (gemma-4-E2B-it worse) this closes "bigger general LM" for the in-home re-rank. Qwen2.5-3B stays on the cluster
 (`models/Qwen2.5-3B`, 5.8 GB).
+
+## 7.24 Meeting gaps: lighting, learning rate, augmentation, 5,000-sentence corpus, phone-call text (pre-registration 2026-12-02 18:45, before any job; Preyansh: "Yes, pre-register")
+Gaps left after the 7.22 meeting list was checked (2026-12-02): Q1 lighting never isolated; Q4 the 5,000-sentence pool never
+trained (7.22 stage-2 trigger not met) and "his phone-call text dataset" never checked; Q6 learning rate never varied,
+augmentation from papers covered only by Synt++ double BN. The phone-call text is not in the repo, the v1.8 / semg2 packages,
+Slack, Notion or meeting notes; Preyansh: "check for phone call dataset on the net ... it should be a verbal conversational
+one" -> web search 7.24.5. Literature for W and L: workflow `wf_5c66b694-8b1` (two searchers, numbers read in the papers'
+text; sources marked unverified are not used). Code `asr_aug/synvid/a24x/`, cluster `/scratch/pa2753/synvid/a24x/`.
+
+### 7.24.0 Rules shared by every item (frozen)
+- **Base** = T0: Tianyu v1.8 split / recipe (`a25_t.sbatch`): 1,000 updates, AdamW lr 2e-5, warmup 100, linear decay, accum 4,
+  v1.8 aug (speed 0.85-1.15, trunc 0.3, affine, photometric p 0.8 = contrast x0.7-1.3, brightness +-25, gamma exp(+-0.35),
+  blur, noise), 4-seed uniform soup + WiSE 0.75, beam 10, CTC 0.1, n-best 20, Qwen2.5-0.5B chain (`a23_chain.py`, fp32,
+  app45, top 10, lam 0.5). Synthetic arms use `usr2_ft_d.py` / `d_t.sbatch` with pool `x1200_v7` (1,051 V7 clips).
+- **Reference = T0 member mean** (7.23.7: one soup vs one soup cannot see < ~8 errors). Three T0-recipe soups exist: stock
+  (BigPurple, seeds 1/3/7/42, plain 117 / chain 93), T0t (Torch, same seeds, 120 / 89), T0tR2 (Torch, seeds 2/4/5/6,
+  115 / 86); mean 117.3 / 89.3. Per-clip reference = per-clip mean of the three (as 7.23.8a rule 2). The three are rescored
+  in the same chain run as every arm, so every row is comparable.
+- **Training arms: screen, then replicate.** Screen = one 4-seed soup (seeds 1/3/7/42). Screen pass = chain <= reference - 8
+  AND paired clip bootstrap vs the per-clip reference, CI upper < 0. Only a screen pass triggers a replication soup (seeds
+  2/4/5/6, same arm, plus the arm's own control where the contrast is not against T0). **Confirmed help (all):** (1) the
+  replication soup alone <= reference - 5; (2) pooled R1 + R2 per-clip sum vs 2 x per-clip reference (`a23_pool.py`), point
+  <= -16 and CI upper < 0; (3) mean plain of R1, R2 <= reference plain (the gain is not only the re-rank's); (4) offline
+  pooled (255 read clips) plain of R1 and R2 each <= 80 (the worst T0-recipe soup, 7.23.7). **Harm** = screen CI lower > 0
+  (reported without replication). Anything else = no change.
+- Statistics: paired clip bootstrap over the 193 in-home clips, 10k, seed 0; counts only in the repo. Arm names, seeds,
+  thresholds fixed here; nothing (arm, LR, lam, transform, threshold) changes after any in-home number of that item is seen.
+  Every result is reported. A pass stays a suggestion until new in-home days agree (193 clips, 7 days).
+- Data rules unchanged: A18 leak rule vs every eval transcript (193 in-home, B70, all scored roles) for any generated
+  sentence; in-home video stays on Torch; BigPurple only for generation inputs (MacBook first frames + text) and mirrored
+  a25 training roles; downloads only after Preyansh's OK; no write under /scratch/th3482.
+
+### 7.24.1 L: is lighting behind the day effect? (meeting Q1; ~3 GPU-h)
+Known: 7.21 crop audit medians, in-home brightness 98 / contrast 32.5 vs s3 86 / 23.3, s3ov 96 / 25.5, v34 81 / 24.4, real
+85 / 31.1 (in-home p10-p90 80-118 / 23-44). 7.22.14: the day effect sits on seen words (10-29: 14.3 % vs 0-7 % on other
+days), the unseen-word share is flat. 7.23.3 T4 already ran label-free BatchNorm statistic re-estimation per clip / per
+day / causal (the literature's "Test B", Schneider 2006.16971, Tent 2006.10726): it hurt, so it is not repeated. Literature:
+no paper measures lip-reading WER against controlled brightness / contrast; the one lighting-binned VSR table (GLip
+2509.16031 Tab. 3, annotated bins) shows a U-shape of 2-6 points on LRS models; published USR / Auto-AVSR recipes have no
+photometric aug at all, ours has p 0.8; WildVSR 2311.14063 Sec. 5 attributes in-the-wild loss to head pose and clip length.
+- **L1 descriptive (CPU job)** from the decode crops (`gray96`, centre 88, frames not `missing`) of every in-home clip and every
+  T0 training / val / offline clip: brightness (mean grey), contrast (SD), p5-p95 range, temporal flicker (median |change of
+  frame mean|), Laplacian sharpness; and the non-light capture factors WildVSR names: clip length, head-pose proxies from the
+  stored landmarks (`points`: left-right mouth-corner depth asymmetry is not available in 2D, so roll angle of the mouth-corner
+  line and horizontal centre offset of the mouth in the face crop), mouth scale (`matrix` scale), missing-frame share,
+  out-of-frame share (7.23.2 `oof_frac`). Outputs: (a) per-day medians and the one-way ICC by day of brightness and contrast;
+  (b) Spearman of each factor vs the per-clip reference chain errors / word and vs seen-word errors / seen words (clip
+  bootstrap CI); (c) share of in-home clips outside the range the training rows cover after the photometric aug (training
+  p1-p99 of brightness widened by +-25, of contrast by x0.7-1.3); (d) 10-29's rank among the 7 days on each factor.
+  **Frozen reading**: "lighting is a candidate" if brightness or contrast has |rho| >= 0.20 with CI excluding 0 in (b) OR
+  10-29 is the extreme day (rank 1 or 7) on brightness or contrast; "another capture factor is a candidate" by the same rule
+  for the non-light factors; both can hold.
+- **L2 test-time photometric matching (decode only; primary for Q1)**: view `pm` maps each in-home clip's grey levels with one
+  affine map for all its frames, (g - m_clip) * (s_ref / s_clip) + m_ref, clipped 0-255, so its mean / SD equal the training
+  reference (m_ref, s_ref) = row-weighted median over the T0 training rows (s3 240 + s3ov 262 + real 112 x4), computed by L1
+  and written to `a24x/l/ref.json` before any L2 decode. Label-free and causal (only the clip itself). Decoded with the three
+  T0-recipe soups (`a23_decode.py` + new views, id / bn stock), chain as deployed; same views on the 255 offline clips.
+  Readouts: (i) pooled in-home chain and plain over the three soups vs their identity decodes; (ii) 10-29 pooled chain
+  errors (21 clips); (iii) between-day SD of chain WER. **"Global lighting explains part of the day effect"** = (ii) falls
+  >= 25 % with paired CI upper < 0 on the 10-29 clips. **"Rejected"** = (ii) and (i) each move by <= 10 % AND no L2s view
+  inside the observed in-home range (brightness shifts up to -24, contrast down to x0.75) moves pooled plain by > 5 %.
+  Otherwise "inconclusive". **Deployable help** (separate claim) = (i) chain <= -24 pooled (-8 per soup) with CI upper < 0
+  AND offline pooled plain under `pm` <= identity + 9 (+3 per soup).
+- **L2s graded sweep (same job, descriptive, gives the dose-response)**: global transforms of all in-home crops: brightness
+  -24 / -12 / +12 / +24, contrast x0.75 / x0.87 / x1.15 / x1.30 (about the clip mean), gamma 0.70 / 1.42; three soups,
+  plain + chain vs identity. **Reverse control `pmh`**: the 255 offline read clips mapped to the in-home median mean / SD
+  (computed by L1): if read-clip errors rise by > 10 %, the reader is sensitive in the home direction.
+- **L3 widened photometric aug (training arm, conditional)**: runs only if L1 (c) >= 20 % of in-home clips are outside the
+  covered range OR any L2s view moves pooled plain by >= +10 % OR L2 reads "explains". Arm `Lph` = T0 with contrast
+  x0.7-1.6 and brightness +-35 (new flag `--aug-photo-wide`, everything else unchanged; ranges from the literature pass,
+  in-home contrast is 1.39x s3). Screen / replicate rule of 7.24.0.
+- Limits stated now: L tests global brightness / contrast / gamma; directional light, shadows, glare, white balance (crops are
+  grey) and the patient's state on a day are not separated. Whether the HW2 *same-day* training gain is lighting would need
+  HW2-style retraining on matched crops (5 folds x 4 seeds x 2 arms); not in this plan.
+
+### 7.24.2 R: learning rate x synthetic share (meeting Q6, LR; 16 trainings, ~11 GPU-h)
+Literature: no paper sweeps LR (or a per-sample synthetic loss weight) at fixed data when real data is already sufficient;
+SynthVSR 2303.17200 mixes synthetic with no LR change; staged lower-LR real-only tails exist (SynthASR 2106.07803, no ablation).
+Arms, 1,000 updates, all else T0 or D30_1k2: `T0_lr1`, `T0_lr4` (real only, lr 1e-5 / 4e-5), `D30_lr1`, `D30_lr4` (share 0.30,
+`x1200_v7`, lr 1e-5 / 4e-5). Existing at 2e-5: T0 (three soups), D30_1k2 (one soup, Torch, seeds 1/3/7/42).
+- **Primary**: synthetic effect at each LR, D30_lr - T0_lr (one soup each, same seeds), per-clip paired. Screen pass = <= -8
+  with CI upper < 0 -> replicate both arms of that LR at seeds 2/4/5/6; confirmed = pooled R1 + R2 difference <= -16 with CI
+  upper < 0, plus 7.24.0 (3)-(4) for the D arm. Two LRs = two chances; the replication carries the error control.
+- **LR without test labels**: per family (T0, D30) the "val LR" = argmin val65 soup a0.75 WER over {1e-5, 2e-5, 4e-5}
+  (val65 = 65 MacBook read clips, never in-home; ties -> 2e-5); in-home of the val LR reported. T0_lr - reference is
+  descriptive only (choosing a real-only LR on in-home would be test tuning).
+- WiSE alpha stays 0.75 (its optimum may move with LR; a1.0 numbers reported, not used).
+
+### 7.24.3 W: synthetic-specific training strategies from the literature (meeting Q6, augmentation; ~7 GPU-h)
+Picked by the literature pass (verified sources only; JODAL / R2S domain-adversarial results were prose-only or unreadable,
+so no adversarial arm). All use `x1200_v7`, share 0.30, 1,000 updates, seeds 1/3/7/42; contrast vs the reference AND vs
+D30_1k2 (descriptive).
+- **W1 `tv` task-vector scaling (no training; SYN2REAL 2406.02925, lam best 0.3-0.5, Sec. 5.5)**: W = (1 - lam) T0t_wise +
+  lam D30_1k2_wise (both WiSE 0.75 of 4-seed soups, same seeds, Torch; linear, so equal to scaling the synthetic task vector
+  before WiSE). lam = 0.5 primary (fixed, no selection); 0.3 descriptive. Replication (only on a screen pass) needs D30_1k2
+  R2 (4 trainings) and uses T0tR2.
+- **W2 `D30_fz` front-end frozen on synthetic forwards (Zheng 2011.11564 Tab. 2: encoder frozen on synthetic, 70:30 mix
+  1.45 -> 1.26 normalised OOV WER)**: on synthetic forwards the visual front-end gets no gradient and its BatchNorm runs in
+  eval mode; real forwards unchanged (new flag `--syn-freeze-fe`). Differs from the null `dbn` arm (which still trained the
+  front-end weights on synthetic clips). Targets the pre-re-rank harm (+17 plain at 30 %).
+- **W3 `D30_tail` mixture then real-only tail (SynthASR 2106.07803 stage 4; 2211.16066 Sec. 4.3)**: share 0.30 for updates
+  1-600, real only for 601-1000 (new flag `--syn-end 600`), linear decay unchanged (LR ~8e-6 at update 600). The reverse of
+  the null DC curriculum; differs from 7.19 PS (synthetic-only pre-train). Lowest prior of the three (no ablation in either
+  source).
+- Each W arm: screen / replicate rule of 7.24.0 against the reference.
+
+### 7.24.4 S: longer schedule and the 5,000-sentence pool (meeting Q4; stage A ~24 GPU-h; stage B ~150 GPU-h + ~8)
+At 1,000 updates and share 0.30 a run sees ~1,200 synthetic samples, so a 5,000-clip pool is mostly unseen (7.22.4). Stage 2
+of 7.22 was not triggered under its frozen rule; this is a new test at the meeting's request with its own baseline.
+- **Stage A (no generation)**: `T0_3k` = T0 at 3,000 updates (warmup 100, linear decay over 3,000, eval every 100 on val65),
+  two soups (seeds 1/3/7/42 and 2/4/5/6) because it is the baseline of two contrasts; `D30_1k2_3k` = share 0.30,
+  `x1200_v7` (~3,600 synthetic samples, each clip ~3.4x), one soup.
+- **Stage B (needs Preyansh's go-ahead for ~150 H200 GPU-h; V7 one-stage ~2.3 min / clip from the 7.22 G logs)**: 3,800 new
+  sentences generated with V7 exactly as 7.22.10 (MacBook first frames, templates `random.Random(20261228)`, whisper check +
+  retry, devcrop, `a21_post.py`); Torch preemptible + BigPurple twins. Text = P (7.24.5) if its download is approved and it
+  yields >= 3,800 usable utterances, else X[1200:5000] (frozen 7.22.6). Pool `x5k_v7` = `x1200_v7` + the new kept clips.
+  Arm `D30_5k_3k`: share 0.30, 3,000 updates, one soup (+ replication on a screen pass).
+- **Primary (Q4)**: D30_5k_3k vs T0_3k (per-clip mean of its two soups) with the 7.24.0 screen / replicate rule, T0_3k in
+  place of the T0 reference (and its offline plain mean + 3 as clause (4)'s bar). **Diversity**: D30_5k_3k - D30_1k2_3k,
+  descriptive (with P as source, pool size and text source change together; stated). **Schedule**: T0_3k - reference and
+  D30_1k2_3k - T0_3k, descriptive.
+- Stage B is not gated on stage A's in-home numbers (the go-ahead is a cost decision); stage A is reported either way.
+
+### 7.24.5 P: phone-call conversational text (meeting Q4; CPU)
+Web search (workflow `wf_16977678-428`, two searchers + verifier, official pages re-opened, nothing downloaded):
+- **Pick: Switchboard-1 word transcripts, MSU / ISIP release mirrored as OpenSLR SLR5** (`switchboard_word_alignments.tar.gz`,
+  49 MB): real two-party US telephone conversations between strangers on assigned everyday topics, ~2,430 conversations,
+  ~3M words, > 500 speakers; OpenSLR lists it "Unrestricted" (cite Switchboard / ISIP; the audio is LDC97S62).
+- Runners-up: SwDA (same Switchboard text, utterance-segmented CSV, GPL-2.0 / HF CC BY-NC-SA 3.0, adds no sentences);
+  CABank CallHome English (120 casual family calls, free on TalkBank with citation, CHAT format). Fisher is LDC-paid; AIxBlock
+  call-centre text is ASR output (not human transcripts); all excluded.
+- **Chosen by licence, size and "real two-party telephone speech" only, never by overlap with test words.**
+- Prep (`a24x/p_prep.py`, CPU job, after the download OK, into an empty dir): merge each speaker's word segments into
+  utterances; drop noise / laughter / partial-word / hesitation tokens and utterances with unintelligible marks; 3-12 words;
+  numbers as words; A18 leak rule vs every eval transcript; 3,800 drawn by `random.Random(20261202)`, stored in random order,
+  frozen jsonl + sha256 before generation. Descriptive only: length distribution, word types, vocabulary overlap with X.
+
+### 7.24.6 Order, cost, placement
+1. L1 (CPU job) -> L2 + L2s + pmh (Torch decode, ~3 GPU-h) -> L3 only if triggered (~3 GPU-h).
+2. R (16 trainings), W1 (decode), W2 + W3 (8 trainings) in parallel: Torch preemptible a100 / h100 / h200 + l40s; BigPurple
+   twins allowed (mirrored a25 roles; first copy to start runs, the other is cancelled).
+3. Stage A (12 trainings x 3,000 updates).
+4. P download + prep after the download OK; stage B after the cost go-ahead.
+Total without stage B ~45-50 GPU-h; stage B ~155 GPU-h. One readout (`a24x/a24x_read.py`) scores every arm and the three T0
+soups in the same chain run; replications are submitted only by that readout's screen verdicts.
+
+### 7.24.7 Amendment 7.24a (2026-12-02, before any 7.24 job; review workflow `wf_62a5350b-19e`: statistics, cluster feasibility, meeting coverage)
+Replaces or adds the clauses named; everything else in 7.24.0-7.24.6 stands. (First review attempt died on the usage limit;
+the rerun is the one recorded.)
+
+**Shared rules (7.24.0)**
+- **Reference**: every 7.24 training runs on Torch (no BigPurple twin inside any contrast); GPU type logged per seed. Two more
+  T0 soups first, `T0tR3` (seeds 8/9/10/11) and `T0tR4` (12/13/14/15), 8 trainings, ~5.5 GPU-h. **Reference = per-clip mean
+  of the four Torch T0 soups** (T0t, T0tR2, T0tR3, T0tR4); stock (BigPurple, worst member) is a descriptive row. The four-soup
+  SD (3 df) is printed next to every verdict.
+- **Screen**: point estimate only, arm chain <= reference - 6 (a CI clause would need ~-10 at clip SE ~5 and make the number
+  meaningless; null pass ~7 %, power at a true -8 ~70 %). Replication controls the error.
+- **Confirmed help**: (1) the replication soup R2 alone <= reference - 8 AND paired clip bootstrap of R2 vs the per-clip
+  reference, one-sided 95 % upper < 0; the pooled R1 + R2 number is reported and never gates (R1 was selected).
+  (3) mean plain of R1, R2 <= reference plain. (4) offline pooled plain of R2 <= four-soup offline mean + 1.5. Any other
+  result is written "no change at a resolution of ~-10 errors", never "no effect".
+- **New trainer flags** (`--syn-freeze-fe`, `--syn-freeze-enc`, `--syn-end`, `--aug-photo-wide`, `--no-aug-photo` is the
+  existing default) are added by a patch script that records source and output md5; with every new flag off, a 40-update
+  smoke run must reproduce the unpatched trainer's first 20 logged losses and data order exactly (as 7.22.6 / 7.23.4); with
+  `--syn-end 600` the synthetic-seen count must equal 0.30 x 600 x 4 +- 5 %.
+- **Job script**: `a25_t.sbatch` / `d_t.sbatch` hard-code `--updates 1000 --warmup 100 --lr 2e-5` (silent-default trap). New
+  `a24x/t.sbatch` takes TRAINER, LR, UPDATES, WARMUP, EVAL_EVERY, SHARE, SYN, SYN_END, FREEZE, PHOTO with no defaults (abort
+  if unset) and prints them to segments.log; new flags live only in copies `a24x/code/{usr2_ft_v1,usr2_ft_d,s3d_video}.py`.
+  T0_* / Lph / T0_nophoto use the v1 copy, D arms the d copy. Gate before any arm: with flags off, seed 1, 5 updates, the
+  sample order and data-rng hash equal the existing a25 run.
+- **Seeds**: every seed that reaches its last update stays in the soup whatever its val65; a NaN / aborted seed is re-run
+  once with the same seed; none is dropped.
+- **Disk gate** (scratch 4.2 / 5.0 TB): `myquota` before each submission wave; at most 12 concurrent trainings (~23 GB
+  transient each); usage kept <= 4.7 TB; per-seed best.pth of arms with no further use deleted after their soup is scored
+  (never the T0t / T0tR2 / stock WiSE files or D30_1k2 seeds, which W1 needs).
+
+**L (7.24.1)**
+- **L0 (new, primary for Q1, CPU, re-scoring only, runs first)**: the same-day benefit is a *training* effect (HW2), so it is
+  tested on HW2's own per-clip results (Tianyu's runs, read-only, as 7.21): g_i = errors(rc0sp)_i - errors(rh4sp)_i, seeds 1 + 7,
+  WiSE 0.75 (normalised pair rc0 / rh4 secondary). For clip i in fold f: **light** p_L = d_other - d_same, d = distance of clip
+  i's (brightness, contrast) (L1 definitions, z-scored over the 193) to the median of fold f's home *training* clips of the same
+  day / of other days; **topic** p_T = maxF1_same - maxF1_other, token-F1 of clip i's reference against fold f's home training
+  references of the same day / other days (bigram-F1 secondary). Readout: Spearman(g, p_L), Spearman(g, p_T), and each partial on
+  the other, clip bootstrap 10k seed 0. **Reading**: "lighting similarity tracks the same-day gain" if rho(g, p_L) >= 0.15 with CI
+  lower > 0 AND the partial on p_T keeps CI lower > 0; same rule for topic; both / either / neither reported. Day-level HW1 rows
+  (5 test days, photometric distance to the train days vs HW1 gain) are descriptive. The HW2 run args are read to state whether
+  its recipe had `--aug-photo` (if yes, the HW2 gain already survived global photometric aug). Limit: 2 seeds per arm, per-clip
+  gains are noisy; a null is "not detected".
+- **L1 reading (replaces)**: (b) uses the **within-day** Spearman (factor and outcome rank-transformed inside each day, then
+  pooled), clip bootstrap CI, same sign required on >= 5 of 7 days, Holm over all factor x outcome tests; a factor is a
+  candidate only if |rho_within| >= 0.20 and Holm p < 0.05. Between-day Spearman of the 7 day medians vs day chain WER is
+  descriptive (n = 7). The "extreme day" clause is deleted; 10-29's rank is a descriptive number (day chosen post hoc).
+  (c) := share of in-home clips outside the 1-99 % range of the *augmented* training distribution (10 simulated aug draws per
+  training row through `s3d_video`'s photometric branch); descriptive, it triggers L3 only as below. L1 cannot test a
+  day-level link (7 points).
+- **L2 is relabelled "test-time photometric sensitivity check"** (not the Q1 primary). Changes: m_clip / s_clip use only
+  non-missing frames and pixels with no out-of-frame source (a23_crop oof mask), so the black wedge on 23 % of clips does not
+  set the gain. Primary view `pm` maps to `ref_real` = median of the 112 real training rows (iPhone 15 Pro live use); the
+  row-weighted mix (MacBook-heavy) is `pm_all`, descriptive. ref.json records both and the shift of the median in-home clip
+  under each; if `pm` shifts the median by < 5 % on both mean and SD, L2 is "not testable" (stated before any decode is read).
+  Placebo `pmx` = the same per-clip maps assigned by a fixed permutation (`random.Random(20261203)`).
+  Implementation: one `a23_decode.py` call per (soup, view) with a single view (`--views` is a TTA union, not separate
+  decodes); the new views get the clip's `missing` mask and stats from `a24x/l/maps.json` (written by L1 with ref.json);
+  missing frames stay zero; every output has its own `name=` in the chain (LM cache key).
+  Decoded with the four Torch T0 soups. Unit = clip, value = sum over the four soups of (view errors - id errors); clip
+  bootstrap of those per-clip sums (no soup is resampled as an independent unit).
+  **"Global photometrics explain part of the 10-29 deficit"** needs all of: (a) 10-29 pooled chain falls >= 25 % with CI upper
+  < 0; (b) that fall minus the fall on the other six days >= 15 percentage points; (c) the 10-29 fall under `pm` exceeds the
+  fall under `pmx` by >= 10 points. **"Insensitive"** = one-sided 95 % CI of the 10-29 change excludes a 25 % fall AND the
+  all-days 95 % CI lies within +-10 % of the identity total AND the two L2s views in the direction `pm` moves the in-home
+  median each move pooled plain by <= 5 %. "Insensitive" means only that T0 does not react to global brightness / contrast /
+  gamma shifts of in-home clips; it does not bear on the HW2 training gain (L0 does). If `pmh` and every in-range L2s view move
+  plain by <= 5 %, L2 is reported as uninformative about lighting. L2s views whose resulting clip stats leave the augmented
+  1-99 % range are descriptive only.
+- **Positive control `T0_nophoto`** (new): T0 without `--aug-photo`, seeds 1/3/7/42, ~3 GPU-h; decoded with the L2s views. It
+  is also the real-clip augmentation ablation for Q6 (screen / replicate as 7.24.0; harm = CI lower > 0). Expected: more
+  sensitive to the L2s views than T0; if it is not, the sweep has no power and is reported so.
+- **L3 trigger (replaces)**: (c) >= 20 % OR `pm` moves pooled plain by >= +10 % with CI lower > 0 OR L2 reads "explain".
+
+**R (7.24.2)**: screen D30_lr - T0_lr chain <= -7 (point); confirmed = R2 contrast D30_lr(R2) - T0_lr(R2) <= -8 with one-sided
+95 % upper < 0, plus plain of D30_lr R2 <= T0_lr R2 plain and offline plain <= T0_lr R2 offline + 1.5 (own-LR control). Val
+LR: 2e-5 is kept unless another LR's val65 soup a0.75 WER is lower by more than the max-min of val65 WER over the four Torch
+T0 soups (computed before any R decode); a switched family enters 7.24.0 as an ordinary arm vs the reference. Nothing else is
+claimed about T0_lr1 / T0_lr4. a1.0 numbers (alpha-free view, since lower LR shrinks the fine-tune delta) sit next to a0.75.
+
+**W (7.24.3)**
+- **W1 relabelled "weight interpolation of the T0 and D30 recipes"** (D30_1k2 is a 30 % mixture, not a synthetic-only model,
+  so this is a soup of two recipes, not SYN2REAL's task vector). It averages 8 trained members and an 8-member T0 soup is
+  already ~4 chain lower (7.23.7 T0t8 85). Control = `T0t8` (equal average of T0t and T0tR2 WiSE, same chain run). Screen =
+  W1 <= min(reference - 6, T0t8 - 5) (T0t8 predictions exist, `a25/runs/T0t/soup8`; no new compute); confirmation as 7.24.0
+  with T0t8 in place of the reference. Replication = 0.5 T0tR2 + 0.5 D30_1k2(R2). Step 0: no D30_1k2 WiSE file exists (the
+  sbatch deletes it); rebuild it from `soup/ingredients.txt` as `a23_ens.sbatch` does and require its id-view top-1 to match
+  the stored D30_1k2 a0.75 predictions on >= 445 / 448 clips. The interpolation averages float tensors (incl. BN running
+  stats) and copies integer tensors from T0t. The write-up
+  compares with 7.23.9 T7 (output ensemble: plain better, chain worse).
+- **W2 split**: `D30_fzE` (primary, the cited configuration of 2011.11564) = on synthetic forwards the visual front-end AND
+  the conformer encoder run under no_grad with BatchNorm in eval mode, so synthetic clips train only the decoder and CTC head
+  (`--syn-freeze-enc`); `D30_fz` = front-end only (`--syn-freeze-fe`), labelled the front-end-only variant. 4 trainings each.
+  Implementation: per synthetic sample, the frozen modules are set `.eval()` and `requires_grad_(False)` before the forward
+  and restored before the next sample; no `--dbn` (`assert not (dbn and freeze)`), so each W2 arm differs from D30_1k2 in the
+  freeze only. With `--syn-freeze-fe` the conformer BatchNorms still see synthetic clips (as in D30_1k2); with
+  `--syn-freeze-enc` they run in eval mode too.
+- **W3 dose control**: W3 sees ~720 synthetic samples (0.30 x 600 x 4), between D10 (~400) and D30 (~1,200). Descriptive rows
+  vs the linear interpolation of D10_1k2 and D30_1k2; if W3 passes the screen, `D18_1k2` (share 0.18, full 1,000 updates,
+  4 trainings) is run and the tail is credited only if W3 - D18 <= -5 with CI upper < 0.
+- **Real-clip augmentation (Q6)**: the literature pass found the published USR / Auto-AVSR / VSR-in-the-wild recipes use crop,
+  flip and time masking and no photometric aug (USR App. C.5, 2303.14307 Sec. 3.3, 2202.13084 Sec. 3.6); our recipe adds
+  photometric aug p 0.8. `T0_nophoto` (above) is the one real-clip augmentation arm; L3 the other direction.
+
+**S (7.24.4)**
+- **Exposure control `T0_2k1`** (new): T0 at 2,100 updates (warmup 100, decay over 2,100, seeds 1/3/7/42, ~3.5 GPU-h) = the
+  real-sample exposure of share 0.30 at 3,000 updates. The Q4 primary additionally needs D30_5k_3k <= T0_2k1 chain - 5
+  (descriptive if T0_2k1 is within 3 of T0_3k).
+- **Stage B count and recipe**: generate ceil(3,800 / 0.876) = 4,340 items, keep the first 3,800 that pass the label check in
+  frozen item order; pool `x5k_v7` = 1,051 + 3,800 = 4,851 clips (22 % X / 78 % P, reported). **Correction**: 7.24.4's
+  template seed is wrong; `x_items.py` uses `random.Random(20261229)` round-robin by position (7.22.6), which stage B keeps
+  (positions continue after 1,200). New `a24x/p_items.py` (reads the frozen P jsonl, own sha256) and a new chunk driver
+  (`g_submit.sh` is hard-wired to X[:1200]). Cost measured only on H200 (a22_g_v7_c00-c11: 3.4-4.0 h per 100 items incl.
+  retries): ~44 chunks x 3.9 h = ~170 H200-h + ~8; a100 / h100 / BigPurple unmeasured (expect 1.5-2x). Go-ahead is asked for
+  up to 170 H200-h, with a report of measured h / chunk by GPU type after 10 chunks.
+- **Q4 wording**: the diversity contrast D30_5k_3k - D30_1k2_3k is reported with its CI; if |point| < 11 the write-up says
+  "diversity effect not resolved". Stage A's D30_1k2_3k - T0_3k is shown with the stage-B cost; a harm (CI lower > 0) is a
+  reason to stop stage B.
+
+**P (7.24.5)**
+- **Which dataset was meant**: before the download or the stage-B go-ahead, Preyansh confirms with Tianyu which phone-call
+  dataset the meeting meant and whether text of the patient's own calls exists (a message to Tianyu is sent only with
+  Preyansh's OK). If a different dataset is named, 7.24.5 is re-frozen for it with the same prep rules before any generation.
+- **Prep detail**: utterance = one ISIP transcript segment (`*-trans.text`, pause / turn based); if only word alignments are
+  usable, consecutive words of one speaker cut at gaps >= 0.5 s and at the other speaker's turn. Segments > 12 words are
+  dropped, not split. Normalised-text dedupe within P and against X / `x1200_v7`; at most 3 utterances per conversation;
+  distinct-sentence, type and duplicate counts reported; sha256 after these steps.
+
+**Cost (7.24.6, sacct: 35-46 min per 1,000-update training incl. eval)**: ~60 GPU-h without stage B and without
+replications (8 reference trainings ~5.5, L ~3, T0_nophoto ~3, R ~11, W ~6, stage A + T0_2k1 ~28); each triggered replication
+~2.7 GPU-h per 4-seed arm (R 5.5 per passing LR, S 8.3); worst case ~85 GPU-h; stage B ~178 H200-h after its two go-aheads
+(dataset confirmed, cost).
+**Order (replaces 7.24.6 1-3)**: (1) L0 + L1 (CPU jobs) and the 8 reference trainings + T0_nophoto; (2) L2 / L2s / pmh /
+pmx decodes once the reference soups exist; R, W, stage A, T0_2k1 in waves under the disk gate; (3) one readout; replications
+only from its screen verdicts; (4) P / stage B after the two go-aheads.
