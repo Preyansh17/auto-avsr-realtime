@@ -7,6 +7,8 @@
                7.27a.2: group LS (LODO base + 10 % C2 synthetic, runs LS0-LS6) is assembled like L (fold that held the clip out).
                7.31: groups LX (C2X, S8c LoRA) and LH (H1, C2 + real in-home camera motion), runs LX0-6 / LH0-6, assembled like L;
                primary contrasts LX - LS and LH - LS (+-8 rule as LS), secondary vs Lm.
+               PLAN 8.3: LV (V5-home pool, 1,200 per fold), primary LV - LS, secondary LV - Lm. PLAN 8.3.9: LVs / LSs (the same
+               400 sentences per fold, V5-home vs C2), primary LVs - LSs; secondary LVs - Lm, LVs - LS, LSs - LS (pool size).
   --tag TAG  : rules on a23/score/<TAG>.json (one fp32 a23_chain run: stock first, then T0t T0tR2 T0tR3 T0tR4, then pooled names).
 Reference (7.24a) = per-clip mean of the four Torch T0 soups (chain 88.0 / plain 117.75). Paired clip bootstrap, 10k,
 RandomState(0).randint(0, 193, (10000, 193)) over sorted clip ids; one-sided upper = 95th percentile.
@@ -30,7 +32,7 @@ REF = ["T0t", "T0tR2", "T0tR3", "T0tR4"]; REFDIR = {"T0t": A / "T0t/soup", "T0tR
 OFF = ["a19_s3_oov", "a19_s3_test", "a19_s3ov_test", "a21_v34_test", "t_val65"]
 key = lambda rp: rp.split("/")[-1].removesuffix(".npz")
 ap = argparse.ArgumentParser(); ap.add_argument("--assemble", action="store_true"); ap.add_argument("--tag"); a = ap.parse_args()
-folds = json.load(open(W / "folds.json")); GROUPS = ("L", "R", "LS", "LX", "LH", "LP")
+folds = json.load(open(W / "folds.json")); GROUPS = ("L", "R", "LS", "LX", "LH", "LP", "LV", "LSs", "LVs")
 
 
 def soups_present(G):
@@ -123,6 +125,18 @@ if "a29_LP_soup" in ar and "a29_L_soup" in ar and "a29_L_soupR2" in ar:  # PLAN 
     d = boot(vec("a29_LP_soup", 1) - Lm)
     V["LP"] = dict(minus_Lm_chain=d, minus_Lm_plain=boot(vec("a29_LP_soup", 0) - Lmp), label=lab(d, "P5 + X pool at 10 %"),
                    minus_LS_chain=boot(vec("a29_LP_soup", 1) - vec("a29_LS_soup", 1)) if "a29_LS_soup" in ar else None)
+if "a29_L_soup" in ar and "a29_L_soupR2" in ar:  # PLAN 8.3.4 / 8.3.9
+    Lm = (vec("a29_L_soup", 1) + vec("a29_L_soupR2", 1)) / 2
+    for G, Y, what in (("LV", "LS", "V5-home pool (vs C2)"), ("LVs", "LSs", "V5-home pool, 400 per fold (vs C2 400)")):
+        n, y = f"a29_{G}_soup", f"a29_{Y}_soup"
+        if n in ar and y in ar:
+            d = boot(vec(n, 1) - vec(y, 1))
+            V[G] = {f"minus_{Y}_chain": d, f"minus_{Y}_plain": boot(vec(n, 0) - vec(y, 0)), "minus_Lm_chain": boot(vec(n, 1) - Lm),
+                    "harm_vs_ref": bool(ar[n]["vs_ref_chain"]["ci"][0] > 0), "label": lab(d, what)}
+            if G == "LVs" and "a29_LS_soup" in ar: V[G]["minus_LS_chain"] = boot(vec(n, 1) - vec("a29_LS_soup", 1))
+    if "a29_LSs_soup" in ar:
+        V["LSs"] = dict(minus_Lm_chain=boot(vec("a29_LSs_soup", 1) - Lm),
+                        minus_LS_chain=boot(vec("a29_LSs_soup", 1) - vec("a29_LS_soup", 1)) if "a29_LS_soup" in ar else None)
 R["verdict"] = V
 (W / "read").mkdir(parents=True, exist_ok=True); (W / f"read/a29_read_{a.tag}.json").write_text(json.dumps(R, indent=1) + "\n")
 print(json.dumps(dict(reference=ref, arms={n: {k: v[k] for k in ("chain", "plain", "offline_mean", "vs_ref_chain")} for n, v in ar.items()},

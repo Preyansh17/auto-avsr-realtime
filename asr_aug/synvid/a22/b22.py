@@ -9,7 +9,7 @@ missing in a run (generation drop) are left out of that run's mean and out of an
 Devcrop-invalid clips (> 5 % missing) are scored like every clip (A24 gate precedent); "J_valid" repeats J on valid
 clips only (secondary) and validity per recipe is reported.
 Generator pick (frozen): lowest J mean on B70; if its CI vs the runner-up includes 0, the higher ApNet speed; default C4."""
-import json, os, sys
+import json, os, sys, zlib
 from pathlib import Path
 
 import numpy as np
@@ -23,7 +23,16 @@ H = {"zs2": [f"{SV}/a21/ltx", f"{A}/s4/seed3", f"{A}/s4/seed5"], "k1a": [f"{A}/k
 C = {r: [f"{A}/conf/{r if r != 'zs2' else 'zs'}_s{s}" for s in (1, 3, 5)] for r in ("zs2", "k1a", "c4", "v4", "v7")}
 # C1 (PLAN 7.22): C4 with in-home first frames, same sentences
 H["c4home"] = [f"{SV}/a22/c1/h_s{s}" for s in (1, 3, 5)]; C["c4home"] = [f"{SV}/a22/c1/c_s{s}" for s in (1, 3, 5)]
-RECIPES = ["real", "zs2", "k1a", "c4", "v4", "v7", "c4home"]
+# C1O (PLAN 7.25): O = MacBook framing + outpainted surround, R = C1 crop rule fixed (no generated pixels)
+for _a in ("O", "R"):
+    H[f"c4home{_a}"] = [f"{SV}/a22/c1o/{_a}_h_s{s}" for s in (1, 3, 5)]; C[f"c4home{_a}"] = [f"{SV}/a22/c1o/{_a}_c_s{s}" for s in (1, 3, 5)]
+# PLAN 7.26a G1 2x2 (C4 settings): LoRA S8b (c4*) or S8c (iPhone LoRA retrained on corrected-mouth-y crops) x first frames
+# C4 or x-fixed (C4 MacBook frames re-cut with the mouth x at the S8b training median); c4x = S8b + x-fixed, s8cx = S8c + x-fixed
+H["s8c"] = [f"{SV}/a26/s8c/gate_h_s{s}" for s in (1, 3, 5)]; C["s8c"] = [f"{SV}/a26/s8c/gate_c_s{s}" for s in (1, 3, 5)]
+for _r in ("c4x", "s8cx"):
+    H[_r] = [f"{SV}/a26/g1x/{_r}_h_s{s}" for s in (1, 3, 5)]; C[_r] = [f"{SV}/a26/g1x/{_r}_c_s{s}" for s in (1, 3, 5)]
+RECIPES = ["real", "zs2", "k1a", "c4", "v4", "v7", "c4home", "c4homeR", "c4homeO", "s8c", "c4x", "s8cx"]  # R before O: pair keys c4homeO-c4homeR = O - R
+B22_OUT = os.environ.get("B22_OUT", "b22.json")  # PLAN 7.25 writes b22_c1o.json so the 7.22 record stays as written
 
 
 def resolve(d):
@@ -80,16 +89,26 @@ for jname in ("stock", "J", "J_valid"):
             a_, b_ = per[(jname, r1)], per[(jname, r2)]; ks = sorted(set(a_) & set(b_))
             if len(ks) < 10: continue
             d = np.array([np.mean(b_[k]) - np.mean(a_[k]) for k in ks])
-            bs = d[rng.integers(0, len(d), size=(10000, len(d)))].mean(1)
+            # PLAN 7.25: one RNG per pair (order-independent CIs); b22.json of 7.22 used one shared stream (kept as written)
+            pr = np.random.default_rng([20261226, zlib.crc32(f"{jname}|{r1}|{r2}".encode())])
+            bs = d[pr.integers(0, len(d), size=(10000, len(d)))].mean(1)
             res["pairs"].setdefault(jname, {})[f"{r2}-{r1}"] = dict(n=len(ks), diff=round(float(d.mean()), 4),
                                                                    ci=[round(float(np.percentile(bs, 2.5)), 4), round(float(np.percentile(bs, 97.5)), 4)])
+            # PLAN 7.26a: the same pair per set (heldout30 = a_*, conf40 = c_*), own RNG per (pair, set); B70 keys above unchanged
+            for st, pf in (("h", "a"), ("c", "c")):
+                ix = [i for i, k in enumerate(ks) if k.startswith(pf)]
+                if len(ix) < 10: continue
+                ds = d[ix]; ps = np.random.default_rng([20261226, zlib.crc32(f"{jname}|{r1}|{r2}|{st}".encode())])
+                bss = ds[ps.integers(0, len(ds), size=(10000, len(ds)))].mean(1)
+                res["pairs"][jname][f"{r2}-{r1}@{st}"] = dict(n=len(ds), diff=round(float(ds.mean()), 4),
+                                                             ci=[round(float(np.percentile(bss, 2.5)), 4), round(float(np.percentile(bss, 97.5)), 4)])
 # judge agreement: Spearman over (run, sentence) cells present for both judges
 cells = [(np.mean(per[("stock", r)][k]), np.mean(per[("J", r)][k])) for r in RECIPES if ("J", r) in per and ("stock", r) in per
          for k in per[("J", r)] if k in per[("stock", r)]]
 if len(cells) > 10:
     x, y = map(np.array, zip(*cells)); rk = lambda v: np.argsort(np.argsort(v + 1e-9 * rng.random(len(v))))
     res["spearman_stock_vs_J"] = round(float(np.corrcoef(rk(x), rk(y))[0, 1]), 3)
-(OUT / "b22.json").write_text(json.dumps(res, indent=1) + "\n")
+(OUT / B22_OUT).write_text(json.dumps(res, indent=1) + "\n")
 for jname in ("stock", "J", "J_valid"):
     print(f"\n== judge {jname}: mean per-clip WER (3-seed sentence means)")
     for r, v in res["recipes"].get(jname, {}).items():

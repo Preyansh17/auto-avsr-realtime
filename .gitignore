@@ -27,3 +27,11 @@ outputs/
 *_breakdown.csv
 *_hyps.tsv
 .tmp_preview/
+
+# Runtime state of relay/watchdog loops
+asr_aug/synvid/a31/p5/bp_check_relay.state
+asr_aug/synvid/a31/watchdog.seen
+# Patient-voice synthetic listening audio (never in git)
+results/higgs_ft_listening/
+# Office lock files
+~$*

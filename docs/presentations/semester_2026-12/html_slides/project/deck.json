@@ -1,0 +1,77 @@
+{
+ "v": 5,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-14T10:50:06Z"
+ },
+ "lists": "css",
+ "format": {
+  "v": 1,
+  "shared": [
+   "project/deck.css"
+  ]
+ },
+ "title": "Semester update, September to December 2026",
+ "cover": "title",
+ "order": [
+  "title",
+  "goal",
+  "timeline",
+  "method",
+  "sep_tts",
+  "oct_ft",
+  "oct_aug_null",
+  "oct1_win",
+  "stack_win",
+  "semg2_win",
+  "semg3_oracle",
+  "semg3_errors",
+  "generator_win",
+  "home_nulls",
+  "similarity_win",
+  "scoreboard",
+  "reuse",
+  "next",
+  "backup_nulls",
+  "backup_terms",
+  "backup_sources",
+  "backup_sources_2"
+ ],
+ "sections": {
+  "s1": {
+   "description": "Goal, patients, timeline and test method.",
+   "start": "title"
+  },
+  "s2": {
+   "description": "semg1: synthetic voice and synthetic speech for ASR.",
+   "start": "sep_tts"
+  },
+  "s3": {
+   "description": "semg1 and semg2: streaming models.",
+   "start": "semg2_win"
+  },
+  "s4": {
+   "description": "semg3: lip reading and synthetic video.",
+   "start": "semg3_oracle"
+  },
+  "s5": {
+   "description": "Scoreboard, reusable tools and next steps.",
+   "start": "scoreboard"
+  },
+  "s6": {
+   "description": "Backup: null results, terms and sources.",
+   "start": "backup_nulls"
+  }
+ },
+ "faces": {
+  "space-grotesk": {
+   "family": "Space Grotesk",
+   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"
+  },
+  "inter": {
+   "family": "Inter",
+   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"
+  }
+ },
+ "designSystems": []
+}

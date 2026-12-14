@@ -1,0 +1,208 @@
+{
+ "_about": "Every number the deck shows. Each entry was checked against the named file on 2026-12-14 (Torch = /scratch/pa2753). The deck build reads chart data from here; verify.py fails on any number in the deck that is not listed here.",
+ "S1_sep_zero_shot_voice": {
+  "voice_match_1ref": 0.521,
+  "voice_match_stitch5": 0.654,
+  "voice_match_ceiling": 0.693,
+  "length_within20_min_pct": 37,
+  "length_within20_max_pct": 44,
+  "source": "Torch tts_eval/out_v2/generation_variants_summary.md (R2_median1_s1, R1_stitch5_s1..s3)"
+ },
+ "S2_oct_finetuned_voice": {
+  "held_out_sentences": 229,
+  "seeds": 3,
+  "zero_shot_voice": 0.65,
+  "finetuned_voice": 0.67,
+  "zero_shot_within20_pct": 42,
+  "finetuned_within20_pct": 73,
+  "zero_shot_ramble_pct": 13.7,
+  "finetuned_ramble_pct": 0.0,
+  "settings_passed": 2,
+  "settings_total": 3,
+  "source": "tts_finetune/results/exp_K/table.md (B_r64 e8 vs zero-shot stitch5 Z1)",
+  "train_minutes": 22
+ },
+ "S3_reference_robustness": {
+  "per_range_finetuned": 0.03,
+  "per_range_zero_shot": 0.31,
+  "references": 4,
+  "source": "tts_finetune/results/exp_R/table.md R2 (0.027-0.037 vs 0.314)"
+ },
+ "S4_semg1_oct1_synthetic": {
+  "ON_oov_wer": 29.7,
+  "ONS_oov_wer": 22.0,
+  "diff": -7.7,
+  "ci_low": -12.6,
+  "ci_high": -3.3,
+  "seeds": 10,
+  "O_oov_wer": 81.3,
+  "OS_oov_wer": 66.5,
+  "test_wer_floor": 7,
+  "source": "Recomputed on Torch from asr_aug/runs/oct1_*/{test,oov}_hyps.tsv; CIs from PLAN.md H results 10 seeds"
+ },
+ "S5_semg1_stack_soup": {
+  "E1_single_oov": 21.2,
+  "E2_single_oov": 15.2,
+  "E2_soup_oov": 8.1,
+  "soup_runs": 5,
+  "diff": -6.0,
+  "ci_low": -11.6,
+  "ci_high": -1.0,
+  "source": "asr_aug/stack/results/report_stack.out (21.17, 15.16, 8.07; -6.01 [-11.62, -0.98])"
+ },
+ "S6_semg1_streaming_model": {
+  "zero_shot_wer": 97.6,
+  "finetuned_wer": 6.3,
+  "seeds": 3,
+  "source": "Recomputed on Torch: unified/out/unified_nemo31_offline_s1_test_hyps.tsv 97.63; unified/ft/runs/unified_ft_seed{1,2,3} 6.51/5.92/6.51"
+ },
+ "S7_semg2_offline": {
+  "zero_shot_open": 69.9,
+  "zero_shot_conv": 59.7,
+  "best_open": 4.1,
+  "best_conv": 2.7,
+  "source": "Torch unified/teval/N0_zeroshot_cache70_13_scores.json (69.92, 59.73); unified/logs/soup3_21652499.out unified_v2h_st_soup offline (4.07, 2.71)"
+ },
+ "S8_semg2_fast": {
+  "latency_s": 0.16,
+  "zero_shot_open": 75.2,
+  "zero_shot_conv": 64.3,
+  "best_open": 8.9,
+  "best_conv": 9.5,
+  "source": "Torch N0_zeroshot_cache70_1_scores.json (75.2, 64.25); soup logs nemotron_en_v2r_soup cache70_1 (8.94, 9.50)"
+ },
+ "S9_streaming_aware": {
+  "chunk_s": 0.08,
+  "normal_open": 34.4,
+  "aware_open": 25.9,
+  "normal_conv": 32.3,
+  "aware_conv": 25.2,
+  "seeds": 3,
+  "source": "Torch unified/logs/U2r_21410746_seed{1,2,3}.out and U3r_*.out, L5.6_C0.08_R0.08 rows, seed means"
+ },
+ "S10_semg3_new_word_video": {
+  "no_video": 25,
+  "real_video": 18,
+  "audio_only": 24,
+  "generated_video": 22,
+  "diff": -7,
+  "ci_low": -15,
+  "ci_high": -1,
+  "tokens": 360,
+  "seeds": 3,
+  "gain_share_low_pct": 40,
+  "gain_share_high_pct": 70,
+  "source": "Torch synvid/v0/score_a0.75.json; asr_aug/synvid/v1/results.md; v3/results.md"
+ },
+ "S12_semg3_error_breakdown": {
+  "total": 81,
+  "clips": 193,
+  "words": 1116,
+  "numbers_units": 10,
+  "final_word": 12,
+  "unseen_word": 11,
+  "seen_word_sub": 24,
+  "del_ins": 24,
+  "rerank_fix_low": 39,
+  "rerank_fix_high": 48,
+  "top_n": 20,
+  "source": "asr_aug/synvid/errbreak/results.md"
+ },
+ "S13_generator_judge": {
+  "zero_shot": 0.418,
+  "k1a": 0.27,
+  "c4": 0.207,
+  "v4": 0.168,
+  "v7": 0.165,
+  "real": 0.078,
+  "sentences": 70,
+  "source": "Torch synvid/a22/b/b22.json recipes.J.*.B70"
+ },
+ "S14_c4_confirm": {
+  "zero_shot": 0.469,
+  "c4": 0.218,
+  "real": 0.158,
+  "sentences": 40,
+  "better": 32,
+  "source": "asr_aug/synvid/a24/conf_results.md"
+ },
+ "S15_seed_noise": {
+  "low": 0.31,
+  "high": 0.53,
+  "source": "asr_aug/synvid/a24/conf_results.md (0.321-0.555) and a24/results.md (0.314-0.519)"
+ },
+ "S16_home_wer_arms": {
+  "reference_errors": 88,
+  "c2_30pct": 17,
+  "c2_10pct": 12,
+  "c2_replication": 26,
+  "handheld_vs_ls": 4,
+  "cropfix_vs_ls": 4,
+  "p5_sentences": 3399,
+  "p5_vs_base": 4,
+  "dose_low": 97,
+  "dose_high": 532,
+  "screener_tests": 8,
+  "ci_halfwidth": 10,
+  "source": "Torch synvid/a27/read/c2_read_*.json; a29/read/a29_read_a31_lx.json; a23/score/a31_p5.json (93 vs 89); PLAN 7.17-7.23",
+  "lodo_base": 81,
+  "ls": 82,
+  "lx": 86,
+  "lh": 86,
+  "cropfix_vs_base": 5,
+  "handheld_vs_base": 5,
+  "p5_base": 89,
+  "p5_arm": 93,
+  "c2_share_pct": [
+   10,
+   30
+  ]
+ },
+ "S17_lodo": {
+  "reference": 88,
+  "lodo_a": 80,
+  "lodo_b": 82,
+  "source": "Torch synvid/a29/read/a29_read_a29_r2.json (verdict inconclusive)"
+ },
+ "S18_scorecard": {
+  "icc": 0.917,
+  "frames": 62,
+  "source": "Torch synvid/a32/annot/answers/score.json lm_all"
+ },
+ "S19_v5_home": {
+  "f2_diff": -0.27,
+  "ci_low": -0.35,
+  "ci_high": -0.18,
+  "items": 240,
+  "human_spotted": 20,
+  "human_total": 20,
+  "source": "Torch synvid/a32/v5test/summary.md Arm C (-0.268 [-0.349, -0.179]); Arm A not replicated; score.json afc"
+ },
+ "S20_bugs": {
+  "nemotron_lr_effective": "1e-6",
+  "nemotron_lr_intended": "1e-4",
+  "source": "memory pre-20261020-recipe-bugs; commit 3d562e0"
+ },
+ "S21_torgo": {
+  "speakers": 8,
+  "real_only": 33.5,
+  "with_synthetic": 33.1,
+  "p": 0.75,
+  "source": "asr_aug/torgo/README.md (33.47 vs 33.09, p 0.75)"
+ },
+ "S22_semg1_split_v1_aug": {
+  "test_sentences": 40,
+  "new_seeds": 7,
+  "detectable_low": 4,
+  "detectable_high": 5,
+  "source": "docs/investigations/higgs_asr_augmentation_2026-10-14.md"
+ },
+ "S23_ledger": {
+  "semg3_experiment_families": 25,
+  "source": "docs/investigations/SEMG3_MASTER_AUDIT_AND_RESEARCH_PLAN.md section 5.2"
+ },
+ "S24_generators_failed": {
+  "count": 4,
+  "source": "asr_aug/gen/README.md, results/gen_gate/g1,g1d,g2,g3 reports"
+ }
+}

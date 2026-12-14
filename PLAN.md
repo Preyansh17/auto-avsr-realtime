@@ -4468,6 +4468,228 @@ Counts: conf40 V5 120 original attempts (pass 0.99), K3 120 (1.00); home240 V5-h
   target.
 - Per 8.2.6 no pool, training or WER arm follows from this without a new pre-registration and Preyansh's OK.
 
+### 8.3 LV: V5-home pool on the LODO base (pre-registration 2026-12-13, before any item, code or job; Preyansh: "Pre-register pool test")
+
+**8.3.0 Question.** 8.2.8 C: V5-home clips (C4 prompt + DurationHead, S8b LoRA, in-home first frames) are closer to real in-home video
+than C2's (V7 prompt, rule length) on articulation, with appearance unchanged. C2 on the best current base (LS, 7.27a.2) was not
+separable from no synthetic (LS - Lm +1). Does the more realistic pool change the downstream effect? This is the "another story" of
+the 2026-12-11 goal: similarity was the selection criterion (8.2), WER is only the downstream test here, and no generator choice
+is made from it.
+
+**8.3.1 Pool (what changes vs C2 / C2X, nothing else).** Same 1,200 sentences per fold (x1200 sids, `a22/x/items_0_c00..c11`), same
+in-home first frames and round-robin assignment (C2's `a27/x/items_F<f>_c<k>`: Random(20261204 + f), S8b's C4 x framing), same S8b
+LoRA step 2000 at 1.0, prefix, one-stage pipe, gate (seed 1, retry seed 2, Whisper check, devcrop), manifests and merge stop (kept
+< 60 % of 1,200 -> exit 3). Changed: (1) prompt = the C4 template ("speaking clearly at a calm, natural pace", taken per sid from
+`a22/x/items_0_c<k>`; the swap is asserted equal as in `a32/v5_items.py`); (2) `--auto-duration 1 10` (DurationHead length; the
+`frames_8k1` rule length is not used). = the V5-home cell of 8.2 arm C. The 240 arm-C V5-home clips are these items with identical
+settings and seeds, so their raw seed-1 / seed-2 mp4s are copied into the pool dirs first (the gate skips existing clips): 2,160 new
+seed-1 attempts. Code `a32/pool/` (copies of the `a31/c2x` scripts; diffs: items source, AUTO_DUR, LoRA S8b, paths). Pools
+`a25/man/x1200_v5h{1,2}.jsonl` (manifests `xg_v5h<f>_c<k>`).
+
+**8.3.2 Pool check before training (gate).** Full pools vs C2 on matched original attempts (same sid and first frame), template
+bootstrap, D difference vs T_home other day fold (primary) and T_all, F1 / F2 (8.2.3 C method, `a32/pool_check.py`). Training goes
+ahead only if the V5-home pool is closer than C2 on F2 vs T_home other fold (CI below 0) and not farther on F1 (CI not above 0), as on
+the 240-item subset. Otherwise stop and report: the downstream question would then not be about a more realistic pool.
+
+**8.3.3 Training (LV), the LX recipe exactly (7.31.6).** 7.29 LODO base (a29 split roles, t_s3_train + t_s3ov_train + t_real_all x4 +
+ih_L<k> x4, lr 2e-5, 1000 updates, warmup 100, eval 100, photo on, seg longest, val t_val65), a24x trainer `usr2_ft_d.py` (75723d84)
+via `a29/code/bp29s_t.sbatch`, `--syn-share 0.10 --syn-start 0 --syn-end 0`, seeds 1/3/7/42, soup alpha 0.75. Pool per fold (no
+frame from the held-out day): held-out day in F1 (L0 L1 L4) -> x1200_v5h2, else x1200_v5h1. 28 trainings + 7 soups. On BigPurple,
+where L, LS and LX trained (cluster matched); `a31/l_bp_submit.sh` gains `G=LV`.
+
+**8.3.4 Readout (`a29_read.py` group LV, assembled like LS / LX; fp32 chain, 193 in-home clips, clip bootstrap).**
+- **Primary LV - LS** (same frames and LoRA; isolates prompt + DurationHead): "more realistic pool helps" if point <= -8 AND
+  one-sided upper < 0; "harms" if point >= +8 AND CI lower > 0; else "not separable" (+-8 floor as 7.27a.2 / 7.31.6).
+- Secondary: LV - Lm (does synthetic help at all on this base), same rule; LV vs ref (T0 per-clip mean 88.0); plain decode and
+  offline reported. A help needs replication (seeds 2/4/5/6) before any claim.
+- Noise context: same-recipe soups have differed by up to 16 chain errors (7.27.4); LS - Lm +1, LX - LS +4, LH - LS +4.
+- Added 2026-12-14 before any LV result (reporting only, rule unchanged; the 2026-12-14 "compare to deployed F1" rule, handoff from
+  the "Dec 4 Tianyu follow-up items" session, which asked for this same arm as "LV5"): LV is also reported as WER against Tianyu's
+  deployed F1 (in-home chain 81 / 1,116 = 7.26 %; plain 10.04 %; offline s3_test 0.59, OOV50 3.51, s3ov_test 6.65, and v34_test /
+  val65 once 7.31.12 lands), as in the 7.31.11 table. Gate status for the handoff: 8.2.8 C read (`a32/v5test/summary.md`, readout
+  26479487 COMPLETED): V5-home closer than C2 on T_home other fold (F2 -0.268 [-0.349, -0.179], Holm < 0.001; F1 +0.033 [-0.000,
+  +0.076], CI not above 0) and on T_all (F1 -0.087 closer); 8.3.2 repeats the check on the full pool before training.
+
+**8.3.5 Expectations, written now.** LV - LS within +-8 (not separable) P ~0.75, help P ~0.1, harm P ~0.15: every synthetic arm on
+this base so far sits at or above the no-synthetic base, and the similarity gain (F2 D -0.27 on T_home) is small next to the
+real-vs-real shifts (8.1a.4). Pool check passes P ~0.9. Merge kept fraction ~0.82 (arm C pass rate), above the 60 % stop.
+
+**8.3.6 Placement and cost.** Generation on Torch: 24 chunk jobs (one per 100-item chunk) through `a24/code/gate.sbatch`, each on the
+soonest of the five accounts by `--test-only`, preemptible with requeue (resumable: `.tmp.mp4` rename, check / devcrop skip finished
+items), `--constraint=h100|h200` while A100 node ga033 is faulty; ~1 GPU-min per clip on H100-class (8.2) -> about 45 GPU-hours for
+~2,500 clips. Manifests, merge and the pool check on Torch CPU. Then pool npz + manifests copied to BigPurple (job inputs only, as for
+C2 / C2X; 2026-11-24 OK), 28 trainings + 7 soups there (~29 min each on A100, ~14 GPU-hours), soup evals relayed back, readout on
+Torch (~1 GPU-hour). BigPurple needs Preyansh's Kerberos login; if it is not reachable when the pools are merged, the trainings wait
+for it (no Torch fallback: the comparison arms are BigPurple-trained).
+
+**8.3.7 Not in this entry.** No C4-home arm (prompt only) downstream; it would split prompt from DurationHead and is worth running only
+if LV separates from LS. No change to the LS / LX / Lm arms, the base or the test set. Running P5 / LP / D30_5k_3k jobs of the other
+session are not touched.
+
+**8.3.8 Launch (2026-12-13 18:54-19:05, `a32/code/pool/pool_submit.sh`, log `a32/pool/launch_log.txt`).** Items 2,400 (C4-prompt
+swap asserted for every item); 240 arm-C seed-1 clips and 42 seed-2 retries copied in. 24 generation jobs, each on the soonest
+`--test-only` account (all came out torch_pr_60_general; est. 21:38-01:34), h100|h200, preemptible + requeue:
+F1 c00-c11 26515608 / 15 / 48 / 82 / 26515720 / 44 / 81 / 26515838 / 54 / 98 / 26515935 / 71; F2 c00-c11 26515997 / 26516032 / 52 /
+78 / 26516103 / 39 / 55 / 89 / 26516205 / 26 / 44 / 61. Manifests afterok each; merges F1 26515978, F2 26516272; recrop 26516273;
+pool check gate 26516274 (all `--kill-on-invalid-dep`).
+- 2026-12-14 00:30-00:52 (Preyansh: "keep checking for the progress and accordingly shift the jobs to another partition or account";
+  preemptible allowed). After 5.5 h one chunk ran (F1 c00 on H200) and 23 were pending on pr_60_general h100|h200 with estimates
+  slipping to 12-15 16:50. The pending chain (man / merge / recrop / check) was cancelled; `pool_tick.sh` submits it once all 24 chunks
+  are COMPLETED with 100 seed-1 clips and checks. Pending chunks moved to a100|h100|h200 (A100 queues shorter; `pool_replace.sh`,
+  ids in `a32/pool/gen_ids.txt`). `pool_loop.sh` (Mac, every 10 min) runs `pool_tick.sh`: failed / timed-out chunks resubmitted
+  (h100|h200 only, max 3, resume), pending chunks that waited >= 1 h move to a different account / GPU type when that starts > 1 h
+  sooner (<= 4 per tick); new submissions use a 6 h limit (backfill; ~2 h per chunk on H200). `scontrol hold` is refused on Torch,
+  so chunks cannot be shared with BigPurple mid-queue; BigPurple a100_short estimate was 12-14 23:08 (C2X: ~6.8 h per chunk there),
+  so generation stays on Torch and BigPurple does the trainings (8.3.3). The loop logs BigPurple's estimate hourly.
+
+**8.3.9 Amendment: LV-400 + LS-400, time-boxed for the 12-16 presentation (2026-12-14 ~02:10, before any LV result; Preyansh:
+"maybe a more simplified version for lv pool using lesser generated sentences and lesser trainings might finish?", then "Yes, LV-400 +
+LS-400").** At 02:00 one of 24 chunks was done and Torch had started none of the other 23 in 5.5 h, so the full 8.3 cannot read out by
+12-16. Generation, not training, is the bottleneck; trainings stay at 7 folds x 4 seeds, since fewer folds score fewer of the 193
+clips and fewer seeds make the soups noisier than the 4-seed soups they are compared with.
+- **Pool LV-400**: the first 400 sentences per fold (x5000 order < 400 = chunks c00-c03 of each fold; otherwise exactly 8.3.1). The
+  16 pending chunks c04-c11 are cancelled (their clips so far are kept; resubmittable after 12-16 to complete 8.3). Merge ->
+  `a25/man/x400_v5h{1,2}.jsonl`, QA stop kept < 60 % of 400. Gate 8.3.2 unchanged, on the matched c00-c03 items.
+- **Control LS-400**: the C2 pools cut to the same 400 sentences (`a25/man/x400_v7h{1,2}.jsonl` = x1200_v7h rows with x5000 order <
+  400; no generation). Without it LV-400 vs LS would also change unique pool size (400 vs 1,200 at the same 10 % share; the 5k vs
+  1.2k P5 pools differed by 2 chain errors, 7.31.12, so a weak factor but a confound).
+- **Trainings** (8.3.3 recipe exactly, BigPurple, fold rule L0 L1 L4 -> pool 2, else pool 1): runs `LVs0-6` (LV-400) and `LSs0-6`
+  (LS-400), seeds 1/3/7/42, soup 0.75: 56 trainings + 14 soups. LSs start now (no dependency); LVs after the gate.
+- **Readout** (`a29_read.py` groups LSs, LVs; fp32 chain, 193 clips): **primary LVs - LSs** with the 8.3.4 rule (help: point <= -8 and
+  one-sided upper < 0; harm: point >= +8 and CI lower > 0; else not separable); secondary LVs - Lm, LVs - LS, LSs - LS (pool-size
+  effect, descriptive), vs ref 88 and vs deployed F1 (8.3.4 addition). A help needs replication before any claim.
+- **Expectations** (as 8.3.5): LVs - LSs not separable P ~0.75, help ~0.1, harm ~0.15; LSs - LS within +-8 P ~0.85.
+- If Torch has not started the remaining LV-400 chunks by 12-14 ~14:00, the readout will miss 12-16; LSs still finishes and is reported.
+- **Launch (2026-12-14 02:00-02:10).** Chunk map checked: items_F<f>_c<k> = x5000 order [100k, 100k+100) on both folds. Pool loop
+  stopped, 16 pending chunks c04-c11 cancelled (job list kept in `a32/pool/gen_ids_full24.txt`), loop restarted on 8 chunks (F1_c00
+  done; F1_c01-03, F2_c00-03 pending). Code: `POOL_NCH=4` in `pool_common.sh`, read by `pool_tick.sh` / `pool_merge.py` (-> `x400_v5h<f>`,
+  `merge_F<f>_n400.json`) / `pool_check.py` (-> `check_n400.json`); `a32/pool/ls400_man.py` built **x400_v7h1 349 / 400, x400_v7h2
+  352 / 400** (from x1200_v7h, md5 f088793c / 70502a64, equal on BigPurple; BigPurple mirror has all 701 npz). `a31/l_bp_submit.sh`
+  gains G=LV / LVs / LSs (LX fold rule); `a29_read.py` gains groups LV, LSs, LVs and their contrasts.
+  **LSs0-6 on BigPurple: trainings 30919964-30919997, soups 30919968 ... 30919998** (a100_short, est. start 12-14 23:49).
+  Mac relay `a32/pool/lv4_relay.sh` (log `lv4_relay.log`): waits for the LV-400 gate, copies the x400_v5h npz + manifests to
+  BigPurple (md5 / count checked), submits LVs0-6, relays all soup evals to Torch, then submits readout `a29_read` TAG a32_lv4.
+- **Generation hedge on BigPurple (2026-12-14 02:30; standing "shift the jobs" rule, BigPurple LTX generation OK 2026-11-24).** At 02:07
+  every Torch GPU estimate had moved to 12-14 21:15-22:30, while BigPurple started LSs trainings at once. The 630 missing seed-1 clips
+  of the 7 pending chunks (90 each; the 10 per chunk seeded from 8.2 excluded) run on BigPurple as 21 sub-chunks of 30
+  (`a32/pool/bp_gen_pool.sbatch`, jobs 30920041-30920061, a100_short 4 h, `--nice=100` so LSs go first). Same call as Torch
+  `gate.sbatch` gen(): ltx_run.py f24ae16f, `--offload cpu --max-batch-size 4`, PIPE=one, prefix, DurationHead `1 10`, S8b LoRA a44b9aac;
+  the 191 first frames are md5-equal on BigPurple. Mac relay `a32/pool/bp_pool_relay.sh` copies finished raw clips into the Torch chunk
+  dirs (never overwriting) and cancels a chunk's pending BigPurple jobs once its Torch gate runs. The Torch gate jobs stay queued:
+  they skip existing seed-1 clips and still do the audio check, seed-2 retry and devcrop, so the pool is built and checked as in
+  8.3.1-8.3.2 (C2X precedent, 7.31.6: same split between BigPurple raw generation and Torch gate).
+- 2026-12-14 05:55 status: LSs0-6 trainings and soups all COMPLETED on BigPurple (02:03-~05:00). BigPurple was unreachable 03:13-05:45
+  (Mac DNS / VPN). The raw-clip relay's tar stream went through a grep filter and failed until 05:47 (fixed: raw ssh). After the fix
+  258 BigPurple clips were copied (F1_c01 90, F1_c02 70, F1_c03 89, F2_c02 9). F1_c01-03 now have 100 / 100 seed-1 clips each on
+  Torch; 12 BigPurple sub-chunks completed, 9 were cancelled by the relay once Torch gates ran. Torch freed up from ~04:20: 5 chunk
+  gates running, F1_c01 and F2_c02 pending.
+
+### 8.4 Phase D: controlled generation pilot on new sentences (pre-registration 2026-12-14, before any item, code or job; Preyansh: "Pre-register phase D")
+
+**8.4.0 Question.** Master plan priority 8 (`docs/investigations/SEMG3_MASTER_AUDIT_AND_RESEARCH_PLAN.md` §12.1, §13.1 D). Generated
+clips are mistimed against real MacBook read speech (8.2.8 mechanism, conf40 medians): C4 starts lip movement 0.36 s in (real 0.16),
+moves for 3.06 s (real 2.22; 0.51 s/word vs 0.38) and stops 0.40 s before the end (real 0.80). Can the source of the timing be fixed
+(training data, length predictor, end guide) without losing articulation or appearance? Similarity only (8.1b scorecard + this
+entry's timing rule). No pool, no LoRA choice by WER, no WER arm.
+
+**8.4.1 Why timing can be scored here although F3 is out of the 8.1a ranking.** F3 failed 8.1a.1's automatic check only on iPhone
+(start before CTC start 0.896) and conversation (0.743, clips cut at speech onset). On MacBook it passes every check: Spearman 0.75,
+start before CTC 0.914, F3 planted defects (retime, lead, tail) on T_mac, floor d0 inside the T_mac split-half range (8.1a.4); the
+manual check passed on the reduced mixed-source sample (8.1a.6). Phase D generates from MacBook first frames and is scored against
+MacBook speech, so **F3 is reinstated for phase D on T_mac only**. This is an amendment for this entry, written before any phase D
+clip exists; 8.1a / 8.2 verdicts are unchanged. Timing is measured on the lip-movement span, not clip length: lead (frames before the
+first movement), active (movement span), tail (still frames after it), spw (active / words) and len_pw (clip length / words);
+real clips carry extra still frames at both ends (conf40: 0.96 s of 3.24 s), which the lead / tail split keeps apart from speech.
+
+**8.4.2 Sentences and first frames (D70; nothing from them seen by any generator, LoRA, gate or selection).** `a32/d/d_prep.py` =
+`a24/conf_prep.py` (the conf40 rule) with: MacBook `s3` / `s3ov` gen_train pool clips, 3-12 words, text not spoken in any iPhone pool
+clip (the LoRA data), one clip per text, devcrop npz with <= 5 % missing; **plus** text not in B70 (heldout30 + conf40) and not in any
+`items.jsonl` under `/scratch/pa2753/synvid` (every synvid item set so far). 70 sampled with `random.Random(20261214)`. First frames:
+the G5 rule (frame 0 of an `s3` a20-R_train clip, square round the mouth, 768 px) with `Random(20261215)`, excluding the chosen clips,
+any clip whose text is chosen, and every B70 template clip. C4 prompt and length rule (0.45 s/word + 1 s). Real takes = the 70 chosen
+clips (`a32/d/g4/a/items.jsonl`, real_id) = R0_D.
+
+**8.4.3 Arms (5 x 70 sentences x seeds 1/3/5; failed audio check retries at seed + 1; `a24/code/gate.sbatch`, NOSCORE=1).**
+| arm | LoRA | length | other |
+|---|---|---|---|
+| **c4d** (baseline) | S8b step 2000 @ 1.0 | rule | C4 = pipe one, side 768, prefix `semg3person ` |
+| **v5d** | S8b | DurationHead `--auto-duration 1 10` | = V5 (8.2) |
+| **s8d** | **S8d** step 2000 @ 1.0 | rule | as c4d |
+| **s8dv** | S8d | DurationHead | as v5d |
+| **s8de** | S8d | endsil rule (7.16) | `a24/s5_items.py endsil`, **GUIDE_STRENGTH=0.3** (7.16 tried 0.6 / 1.0, both overshot) |
+
+**S8d LoRA (one change vs S8b: the clip window).** Same 359 clips (real 70 + v34 289), captions, square box, 768 px, crf 16, as
+`a24/s8/render_*` / `a21/lora/render_*`. S8b took frames [0, F) with F = min(smallest 8k+1 >= last word end + 6, 8*floor((n-1)/8)+1);
+measured now (2026-12-14, Torch, 359 clips): F equals the full 8k+1 length in 257 clips, the word-end rule cut 102 (p90 8 frames),
+and the 8k+1 floor itself drops (n-1) mod 8 end frames from every clip (0-7, ~0.14 s) - most of P5's tail cut (0.16-0.18 s of
+0.32 s). **S8d takes the last 8*floor((n-1)/8)+1 frames of each source clip (n counted at 25 fps)**: the whole tail is kept and the
+0-7 rounding frames come off the start (lead in training data shortens by (n-1) mod 8 frames; reported). Max 161 frames (buckets to
+169). Not S8c's framing: S8c lost to C4 on T_mac (s8cx, 8.1a.5) and C2X lost to C2 at home (P3). Data check before training, exact
+(frame arithmetic, no detector): end frames dropped = 0 in every clip, start frames dropped in [0, 7]; leak check as S8c; else stop.
+Training = `a24/s8/s8_iphone.yaml` with only data root / dataset / output / resume changed (asserted, as `a26/s8c_train.sbatch`),
+2000 steps; step 2000 used, fixed in advance (no checkpoint choice).
+
+**8.4.4 Primary rule (T_mac' = T_mac minus B70 and D70 texts; all original attempts, failed ones re-cropped as 8.1b.9; paired
+sentence bootstrap 1,000 over the 70 sentences, seeds pooled within sentence).** d0 = D(R0_D, T_mac') per factor. For each arm X in
+{v5d, s8d, s8dv, s8de} against c4d, X **passes** if all hold:
+1. **Timing:** r = (D_F3(X) - d0) / (D_F3(c4d) - d0) <= 0.5 (X closes at least half of C4's timing gap to real) AND D_F3(X) -
+   D_F3(c4d) < 0 with Holm-adjusted one-sided p < 0.05 over the 4 contrasts.
+2. **Articulation non-inferior:** F2 D(X) - D(c4d), 90 % CI upper < m_F2 (8.1b.10 split-half margin on T_mac').
+3. **Appearance non-inferior:** the same for F1 (m_F1).
+4. **Conditional ES non-inferior** (8.1b.7 / 8.1b.10 TOST).
+Phase D **succeeds** if at least one arm passes. Otherwise it stops: no larger run, no pool, no WER arm.
+
+**8.4.5 Secondary (reported, not in the rule).**
+- Span-only timing F3s = {lead, active, tail, spw} (no clip length), same r: does the result hold without clip length?
+- Attribution: s8d vs c4d and s8dv vs v5d (training window, without / with DurationHead) and s8de vs s8d (end guide), on F3 and on
+  lead / tail / spw separately, with sentence-bootstrap CIs.
+- Rule 8.1b.5 on F1 + F2 for each contrast on T_all, T_iph_ho, T_conv_ho, T_home (F3 descriptive there); passed-only attempts.
+- Mechanism medians per arm and real D70: frames, lead, tail, active, spw, len_pw, open_p95, speed_act, sharp, mouth_px; pass rates.
+
+**8.4.6 Expectations, written now.** v5d passes P ~0.45 (8.2: active and lead move to real, tail does not: 0.40 vs 0.80). s8d passes
+P ~0.15 (the window adds ~0.14 s of tail in training; the late start is not taught by the data, P5). s8dv passes P ~0.45; s8dv closer
+than v5d on tail P ~0.5. s8de passes P ~0.3 (strength 0.6 overshot to tail 1.08 s with squeezed speech). At least one arm passes
+P ~0.65. F2 non-inferior for the S8d arms P ~0.8 (one change, framing kept). S8d data check passes P ~0.95.
+
+**8.4.7 Placement and cost.** All on Torch (patient clips; BigPurple's A100 queue started >20 h out on 12-14). CPU: items, S8d
+render + check (~30 min), end-guide items, re-crop, readout. GPU: S8d preprocess + train (~3-5 h, preemptible with resume);
+15 generation cells (5 arms x 3 seeds, 70 items each, ~1.5-3 h per cell) = 1,050 originals + ~20 % retries, ~25-35 GPU-hours.
+c4d and v5d start at once (no dependency); s8d / s8dv / s8de after training. Each job on the soonest of the five accounts by
+`--test-only`, preemptible + requeue, a100|h100|h200, 6 h limit; pending jobs are moved by the 8.3.8 rule (>= 1 h waited, other
+account / GPU type > 1 h sooner). The LV pool (8.3) keeps its jobs.
+
+**8.4.8 Not in this entry.** Device conditioning, mouth resolution, first-frame softness, personalised motion (master plan §12.1 3-5,
+§12.2), home first frames, any pool or WER arm. Whatever passes goes back to Preyansh before anything is built on it.
+
+**8.4.9 Launch (2026-12-14 01:23-01:35; `a32/code/d/d_tick.sh`, run every 10 min by `a32/d/d_loop.sh` on the Mac; ledger
+`a32/d/jobs.txt`, log `a32/d/launch_log.txt`).**
+- Items: first job 26546497 FAILED on my own assert (B70 has 61 distinct template clips, not 70: heldout30 and conf40 share 9); check
+  relaxed to >= 40, the exclusion of all 61 unchanged; rerun 26547044 OK. D70: 375 eligible sentences after excluding 9,274 texts
+  used in 223 synvid item files; 70 drawn (s3 43, s3ov 27); end-guide items at strength 0.3 (`a32/d/gate_es03`).
+- **S8d data check passed** (render 26546498, `a32/d/s8d/data_report.json`): 359 clips, frame counts exact, end frames dropped 0 in
+  every clip, start drop 0-7 frames (median 0.12 s); vs S8b the clips gain a median 6 tail frames (0.24 s, p90 11; 345 of 359 gain);
+  leak check all 0. S8d training 26546507 (afterok render; pr_60_general, a100|h100|h200, preemptible, est 02:54).
+- Cells: c4d_s1/3/5 26547599 / 604 / 611, v5d_s1 26547660, rest submitted by the tick as they become ready (S8d arms after step
+  2000 exists); ids in the ledger.
+- Code: `a32/d/{d_prep.py, s8d_data.py, s8d_cfg.py, s8d_render.sbatch, s8d_train.sbatch, d_tick.sh, d_loop.sh}`; `recrop.py` gains
+  group `dph` and an `only:<group>` mode (own manifest / map; the 8.3 pool chain now uses `only:v5p`, so the two re-crops never
+  share a file). Readout `a32/d/rank_d.py` is written before the cells finish; the tick submits it after the re-crop.
+- 2026-12-14 01:45 readout `a32/d/rank_d.py` written (8.4.4 rule + 8.4.5 secondary; margins = 95th pct of |D(H1) - D(H2)| over
+  200 sentence-disjoint pairs of real T_mac' halves at n 70) and synced; the tick submits it (`a32.sbatch dread`) after `recrop only:dph`.
+  **Dry run** 26548511 (`D_DRY=1`, 200 draws, 51 s; `a32/d/readout_dry/summary.md`) on existing conf40 clips (c4d = C4 conf40, v5d =
+  V5 conf40 from 8.2; R0 = conf40 real takes): every section fills; mechanism medians equal the 8.2 table. It is a code check on
+  sentences already used in 8.2, not a phase D result, and changes nothing in 8.4 (for the record: V5 there gives F3 r 0.60
+  [0.51, 0.73], i.e. it would not clear r <= 0.5: lead / active move to real, the tail distribution does not).
+- 2026-12-14 03:14 S8d train moved (Preyansh: "whatever is faster"): preemptible 26546507 (est 21:30) cancelled -> **26559730**, non-preemptible
+  torch_pr_60_tandon_priority h100|h200, 6 h limit. BigPurple was slower (est 12-15 05:38), so no patient clips moved. Both ticks now
+  also consider non-preemptible `np:` options (tandon_priority / tandon_advanced, h100|h200). **26559730 COMPLETED 03:20-04:26 on gh002**
+  (1 h 05; step_02000 at 04:26). The 9 S8d cells were submitted from 04:30. c4d_s1 was preempted, requeued under the same id and
+  ran again, while the tick had also resubmitted it (26568370); the duplicate was cancelled at 05:48, and the tick no longer treats
+  PREEMPTED as failed. 05:48: 5 cells running, 9 pending (est 06:24-07:21).
+- 2026-12-14 ~02:00 queue priority (Preyansh: "let them both run"): the 8.3 pool chunks and the 8.4 cells share Torch GPUs, no pause;
+  both loops keep moving and resubmitting their own jobs. Presentation Wed 12-16: 8.3 cannot finish by then (BigPurple trainings
+  follow generation); 8.4 can only if GPUs come early.
+
 ### 7.31.8f P5 check step ported to BigPurple (2026-12-12 ~04:00, user: "port it to big purple")
 - Torch started only ~2 P5 gate jobs at a time (tandon), so 14 of 38 chunks had ~10-14 h of queue left while BigPurple sat idle.
   Chunks c14-c27 moved: 49 Torch jobs cancelled (gates A+B, man, merge, D30_5k_3k, read); c12/c13 keep running on Torch.
@@ -4513,3 +4735,43 @@ Counts: conf40 V5 120 original attempts (pass 0.99), K3 120 (1.00); home240 V5-h
 - **LP (LODO base + 10 % x5k_v7, Torch):** chain 83 vs Lm 81 -> **+2 [-5, +9.5], not separable**; vs LS +1 [-6, +8]. Caveat: LP on Torch,
   L / LS on BigPurple.
 - Reading: the larger conversational P5 pool joins LS / LX / LH: no synthetic arm beats its no-synthetic base. No replication (help-only).
+
+### 7.31.11 Item-1 models on the other test sets, WER vs Tianyu's deployed F1 (2026-12-14; Preyansh: "compute WER on the other test sets ... compare everything to tianyu's deployed model WER")
+Source: each soup's own `a0.75/summary.json` (plain beam-10 decode, no Qwen chain; roles decoded at train time, so no new job). Pooled edits / words over the
+group's soups. Script `/tmp/roles.py`-style aggregate (cluster paths `a25/runs/T0*/soup*`, `a29/runs/{L,LS,LX,LH,LP}{0-6}/soup`). Deployed = Tianyu F1 v1.8, soup of 4 + WiSE 0.75
+(section 4.1 above: offline OOV50 3.51 = 8/228, s3ov_test 6.65 = 23/346, s3_test 0.59 = 1/169; in-home plain 10.04 = 112, chain 7.26 = 81 / 1,116).
+| group (config) | s3_test (169 w) | OOV50 (228) | s3ov_test (346) | v34_test (363) | val65 (392) |
+|---|---|---|---|---|---|
+| **F1 deployed** | 0.59 | 3.51 | 6.65 | not found | not found |
+| T0 (4 soups, no synthetic) | 0.59 | 3.62 | 7.01 | 6.34 | 5.36 |
+| L (LODO base, no synthetic, 7 folds) | 0.59 | 3.13 | 7.84 | 6.65 | 5.39 |
+| LS (C2, S8b LoRA, 10 %) | 0.59 | 2.88 | 8.30 | 7.04 | 5.28 |
+| LX (C2X, S8c LoRA, 10 %) | 0.59 | 3.13 | 8.01 | 7.01 | 5.25 |
+| LH (LS + handheld motion) | 0.59 | 3.26 | 7.64 | 6.77 | 5.21 |
+| LP (P5 text, 10 %) | 0.59 | 3.26 | 8.55 | 6.89 | 5.47 |
+Reading: s3_test is 1 error for every model (floor). LS / LX / LH / LP are 1.0-1.9 points (3-7 words) above F1 on s3ov_test, 0.4-1.2 above their own base L;
+OOV50 differences vs F1 are within -0.6 / +0.1 (about 1 word). No CI computed (offline sets are 169-392 words). F1's v34_test / val65 were not located
+(v34 is probably in his training pool). Caveat: a20_home in these summaries is leaky for LODO arms (all days pooled), so in-home uses the held-out-day chain readouts only.
+**Chain vs deployed (in-home, 1,116 words, deployed 81 = 7.26 %):** T0 88.0 (7.89 %, +7); C2 H 105 (9.41 %, +24); CTL 106 (9.50 %, +25); Lm 81.0 (7.26 %, 0); LS 82 (+1);
+LX 86 (7.71 %, +5); LH 86 (+5); his decode on his F1 in our chain 82 (+1). **Standing rule from now: every comparison is reported against Tianyu's deployed F1 (81 / 7.26 %).**
+Stop (7.28.2): gate B (his plain n-best must score 85 +- 2 in our chain) failed at 89; pre-registered consequence = bf16 split not given, decode rule not applied, our readouts keep the fp32 no-fusion decode. Post-hoc 7.28b gave the split anyway.
+
+### 7.31.12 Deployed F1 on v34_test and val65 (2026-12-14 00:50; Preyansh: "decode F1 on v34_test and val65")
+Job 26542454 (`a28/code/f1_roles.sbatch`, torch_pr_60_general, preemptible a100|h100|h200, requeue; test-only start 02:36 vs pr_39_general 03:21, tandon 22:23). Tianyu's delivered F1 (read-only
+`model/semg3_usr2_F1_a075_20261027.pth`), plain beam-10 CTC 0.1 decode, no LM / fusion, same decoder flags as the soups' a0.75 decode. Roles: a21_v34_test, t_val65, plus a19_s3_test / a19_s3_oov /
+a19_s3ov_test as a check (must reproduce 0.59 / 3.51 / 6.65). Output `a28/runs/F1/roles/summary.json`. Result goes into the 7.31.11 table when it lands.
+
+### 7.31.12 P5 (D30_5k_3k) and T6 on the other test sets, vs Tianyu's deployed F1 (2026-12-14; Preyansh: "Score P5, and T6 for the other test sets also ... compared to deployed model WER including in home")
+No new job: each soup's own `a0.75/summary.json` (`a25/runs/{T0t,T6oof,D30_5k_3k,D30_1k2_3k,T0_3k}/soup*`, plain beam-10 decode, roles decoded at train time).
+T6 / T0t pooled = R1 soup + R2 soup (seeds 1/3/7/42 + 2/4/5/6; edits / words summed). In-home chain (Qwen chain, 1,116 words) from 7.23.7 / 7.31.4 / 7.31.8j.
+WER %, edits / words in brackets. Deployed F1: in-home plain 10.04 (112), chain 7.26 (81); s3_test 0.59 (1/169); OOV50 3.51 (8/228); s3ov_test 6.65 (23/346); v34_test, val65 not found.
+| arm | in-home plain | in-home chain | s3_test | OOV50 | s3ov_test | v34_test | val65 |
+|---|---|---|---|---|---|---|---|
+| **F1 deployed** | 10.04 (112) | 7.26 (81) | 0.59 | 3.51 | 6.65 | - | - |
+| T0t (T6 control, R1+R2) | 10.53 (235) | R1 89 / R2 86 | 0.59 | 3.73 (17/456) | 7.08 (49/692) | 6.61 (48/726) | 5.36 (42/784) |
+| **T6oof (R1+R2)** | 10.62 (237) | R1 83 / R2 91 | 0.59 | 3.07 (14/456) | 7.66 (53/692) | 6.61 (48/726) | 5.36 (42/784) |
+| T0_3k (P5 base, 2 soups) | 9.77 (218/2232) | 89 | 0.59 | 2.85 (13/456) | 6.79 (47/692) | 5.79 (42/726) | 4.97 (39/784) |
+| D30_1k2_3k | 10.57 (118) | 95 | 0.59 | 3.51 | 6.65 | 6.34 | 5.10 |
+| **D30_5k_3k (P5)** | 10.48 (117) | 93 | 0.59 | 4.82 (11/228) | 6.94 | 6.89 | 4.85 |
+| LP (P5 text, LODO base; 7.31.11) | n/a (leaky) | 83 (Lm 81) | 0.59 | 3.26 | 8.55 | 6.89 | 5.47 |
+Reading: no offline set separates any arm from deployed F1 beyond 1-4 words. T6 vs T0t pooled: OOV50 -3 words, s3ov_test +4, v34 / val65 0, in-home plain +2: no effect, as 7.31.4. D30_5k_3k vs T0_3k: OOV50 +2.0 points (4.82 vs 2.85; 11 vs ~6.5 edits per 228 words, about +4.5 words), s3ov +0.15, v34 +1.1, val65 -0.12: not helping. No CIs (169-392-word sets).
