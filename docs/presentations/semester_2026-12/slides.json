@@ -2,8 +2,8 @@
  {
   "id": "title",
   "layout": "title",
-  "title": "Semester update: speech and lip-reading models for three patients",
-  "subtitle": "September to December 2026 · Preyansh Agrawal",
+  "title": "Advanced Project Fall 2026 Presentation",
+  "subtitle": "Speech and lip-reading models for three patients · September to December 2026 · Preyansh Agrawal",
   "notes": "This talk shows my work from September to December. I worked on three patients: semg1, semg2 and semg3. I tell the work in the order that I did it. For each step, I show what I did, what helped, and what did not help. Most experiments did not improve the result. Some experiments gave clear improvements, and I show those first in each part. All numbers in this talk come from the result files on the clusters. I checked each number again before I made the slides. Each slide has a Terms box at the bottom. The box explains the technical words on that slide. Please ask questions at any time."
  },
  {
@@ -412,6 +412,122 @@
   "notes": "This slide shows streaming speech recognition for semg1 and semg2. On semg1, a new public streaming model had 97.6 percent WER with no patient data. After fine-tune, the WER was 6.3 percent. On semg2, the public model had about 70 percent WER on open sentences. My best fine-tuned soup had 4.1 percent offline. In the fast mode with 0.16 seconds of delay, WER decreased from 75.2 to 8.9 percent. I also found that one model trained only on full clips. I added training on short chunks. At 0.08 second chunks, WER decreased from 34.4 to 25.9 percent. Three ideas did not help: phrase boosting, test-time adaptation, and four other voice generators. All four generators failed the quality rule."
  },
  {
+  "id": "audio_gens",
+  "layout": "chart_right",
+  "section": "semg3 · November",
+  "title": "Video generators driven by audio: none passed",
+  "bullets": [
+   "Goal: lip video of new sentences to train the lip reader.",
+   "Input: synthetic speech and a real face clip.",
+   "LatentSync, KeySync, Wan2.2-S2V and LTX-2.5 (audio mode) all failed.",
+   "A fine-tune on 240 patient clips did not fix it."
+  ],
+  "result": "Reason: the mouth moved less and slower than in real video.",
+  "chart": {
+   "type": "bar",
+   "title": "Judge error (lower is better; pass: 0.37 or less)",
+   "labels": [
+    "Real video",
+    "LatentSync",
+    "Tuned LatentSync",
+    "KeySync",
+    "Wan2.2-S2V",
+    "LTX-2.5 audio",
+    "Word splicing"
+   ],
+   "values": [
+    0.231,
+    0.871,
+    0.839,
+    0.995,
+    0.964,
+    0.753,
+    0.909
+   ],
+   "colors": [
+    "navy",
+    "grey",
+    "grey",
+    "grey",
+    "grey",
+    "grey",
+    "grey"
+   ],
+   "max": 1.0,
+   "fmt": "0.00"
+  },
+  "terms": [
+   [
+    "Lip sync",
+    "a model that moves the mouth in a video to match an audio track."
+   ],
+   [
+    "Judge",
+    "a lip reader that scores how readable a video is."
+   ],
+   [
+    "Word splicing",
+    "join real clips of single words into a new sentence."
+   ]
+  ],
+  "notes": "In November, I moved to semg3. semg3 has many words that the lip reader never saw. My plan was to make video of new sentences and add it to training. First, I tried generators that use audio. Each generator gets synthetic speech audio and a real clip of the patient's face. Then it moves the mouth to match the audio. To score each video, I used a judge. The judge is a lip reader. A lower judge error means that the video is easier to read. Real video scores 0.23. The pass rule was 0.37 or less. LatentSync, KeySync, Wan2.2-S2V and LTX-2.5 in audio mode all failed. A fine-tune of LatentSync on 240 patient clips did not fix it. Word splicing from real clips also failed. In each failed video, the mouth moved less and slower than the mouth of the patient."
+ },
+ {
+  "id": "t2v_gens",
+  "layout": "chart_right",
+  "section": "semg3 · November",
+  "title": "Text-to-video generators: one passed",
+  "bullets": [
+   "Input: the sentence text and one real start frame. No audio.",
+   "My own small text-to-mouth model: easy to read (0.14), but blurry and slow.",
+   "LTX-2.5 passed the rule with no patient training (0.31). MOVA failed (0.74).",
+   "A LoRA on 725 patient clips: no setting of 12 was better than zero-shot."
+  ],
+  "result": "LTX-2.5 zero-shot became the base for later work.",
+  "chart": {
+   "type": "bar",
+   "title": "Judge error (lower is better; pass: 0.37 or less)",
+   "labels": [
+    "Real video",
+    "Own text-to-mouth model",
+    "LTX-2.5, zero-shot",
+    "MOVA",
+    "LTX-2.5 + LoRA"
+   ],
+   "values": [
+    0.231,
+    0.142,
+    0.314,
+    0.738,
+    0.459
+   ],
+   "colors": [
+    "navy",
+    "accent",
+    "green",
+    "grey",
+    "accent"
+   ],
+   "max": 1.0,
+   "fmt": "0.00"
+  },
+  "terms": [
+   [
+    "Text-to-video",
+    "a model that makes video from text and a start frame."
+   ],
+   [
+    "Start frame",
+    "the real photo that each video starts from."
+   ],
+   [
+    "Zero-shot",
+    "a model used with no training on this patient."
+   ]
+  ],
+  "notes": "Next, I tried generators that use text and no audio. Each generator gets the sentence and one real start frame of the patient. First, I trained my own small text-to-mouth model. Its videos were easy to read, with a judge error of 0.14. But the videos were blurry and slow, so I closed this model after one more test. The next slide shows that test. Then I tried two public text-to-video models. LTX-2.5 passed the rule with no patient training. Its judge error was 0.31. MOVA failed with 0.74. Then I trained a LoRA for LTX-2.5 on 725 patient clips. I tested 12 settings. No setting was better than LTX-2.5 zero-shot. So LTX-2.5 zero-shot became the base for the later work."
+ },
+ {
   "id": "semg3_oracle",
   "layout": "chart_right",
   "section": "semg3 · November",
@@ -421,7 +537,7 @@
    "Real video of new words: 25 → 18 errors, CI [−15, −1].",
    "Audio of the same words: 24 errors (almost no change).",
    "So the mouth movement carries the information.",
-   "Generated video gave 40–70 % of the real-video gain, but missed the pass rule."
+   "Video from my text-to-mouth model gave 40–70 % of the real-video gain, but missed the pass rule."
   ],
   "chart": {
    "type": "bar",
@@ -430,7 +546,7 @@
     "No extra video",
     "+ real video",
     "+ audio only",
-    "+ generated video"
+    "+ text-to-mouth video"
    ],
    "values": [
     25,
@@ -457,7 +573,61 @@
     "video that a model makes from text and one start frame."
    ]
   ],
-  "notes": "In November, I moved to semg3. The patient has many words that the lip reader never saw. First, I asked if video of a new word helps at all. I held out the real video of some words. Then I added it back. Errors on those words decreased from 25 to 18. The interval does not include zero. Next, I added only the audio of the same words. Errors stayed at 24. So the mouth movement carries the information, not the sound or the text. Then I made generated video of the same words. It gave 40 to 70 percent of the real-video gain. But it missed my pass rule by a small margin. This result told me that better generated video can help."
+  "notes": "Before more generator work, I asked a basic question. Does video of a new word help the lip reader at all? I held out the real video of some words. Then I added it back. Errors on those words decreased from 25 to 18. The interval does not include zero. Next, I added only the audio of the same words. Errors stayed at 24. So the mouth movement carries the information, not the sound or the text. Then I used video of the same words from my text-to-mouth model. It gave 40 to 70 percent of the real-video gain. But it missed my pass rule by a small margin. This result told me that better generated video can help."
+ },
+ {
+  "id": "generator_win",
+  "layout": "chart_right",
+  "section": "semg3 · November",
+  "win": true,
+  "title": "Better LTX-2.5 recipe: judge error 0.42 → 0.17",
+  "bullets": [
+   "New test: 70 sentences, scored by a judge tuned to semg3.",
+   "Patient-tuned LoRA and a one-stage pipeline (C4), then a mouth prompt (V7).",
+   "C4 passed a check on 40 new sentences: 0.47 → 0.22, better on 32 of 40.",
+   "Seed noise was large (0.31–0.53). After that, each test used 3 seeds."
+  ],
+  "chart": {
+   "type": "bar",
+   "title": "Judge error on 70 sentences (lower = easier to read)",
+   "labels": [
+    "Zero-shot",
+    "One-stage",
+    "C4",
+    "V4",
+    "V7",
+    "Real video"
+   ],
+   "values": [
+    0.418,
+    0.27,
+    0.207,
+    0.168,
+    0.165,
+    0.078
+   ],
+   "colors": [
+    "grey",
+    "accent",
+    "accent",
+    "accent",
+    "green",
+    "navy"
+   ],
+   "max": 0.5,
+   "fmt": "0.00"
+  },
+  "terms": [
+   [
+    "Judge",
+    "a lip reader tuned to semg3. It scores how readable a video is."
+   ],
+   [
+    "LTX-2.5",
+    "a public model that makes video from text and a start frame."
+   ]
+  ],
+  "notes": "Next, I improved the video generator. The generator is LTX-2.5, a public text-to-video model. To score the video, I used a judge. The judge is a lip reader tuned to semg3. A lower judge error means the mouth is easier to read. The zero-shot generator had a judge error of 0.42. I trained a small LoRA on the patient's iPhone video and used a one-stage pipeline. This version is C4. Then I added a prompt for clear mouth movement. This version is V7. The judge error decreased to 0.17. Real video scores 0.08. C4 also passed a check on 40 new sentences. I also found large seed noise. After that, each test used three seeds."
  },
  {
   "id": "semg3_errors",
@@ -508,59 +678,6 @@
    ]
   ],
   "notes": "Next, I studied the errors of the current semg3 pipeline on home recordings. There are 81 errors on 193 home clips. The clips have 1,116 words. I sorted each error into one type. The largest types are a swap of one known word for another, and a missed or extra word. The last word of a sentence is also often wrong. Only 11 errors are on words that the model never saw. I also checked the top-20 list of guesses for each clip. A better choice from that list can fix 39 to 48 errors. So new-word video can only fix a small part of the errors. This analysis set a limit on what synthetic video can do."
- },
- {
-  "id": "generator_win",
-  "layout": "chart_right",
-  "section": "semg3 · November",
-  "win": true,
-  "title": "Better video generator: judge error 0.42 → 0.17",
-  "bullets": [
-   "Patient-tuned LoRA and a one-stage pipeline (C4), then a mouth prompt (V7).",
-   "C4 passed a check on 40 new sentences: 0.47 → 0.22, better on 32 of 40.",
-   "Seed noise was large (0.31–0.53). After that, each test used 3 seeds."
-  ],
-  "chart": {
-   "type": "bar",
-   "title": "Judge error on 70 sentences (lower = easier to read)",
-   "labels": [
-    "Zero-shot",
-    "One-stage",
-    "C4",
-    "V4",
-    "V7",
-    "Real video"
-   ],
-   "values": [
-    0.418,
-    0.27,
-    0.207,
-    0.168,
-    0.165,
-    0.078
-   ],
-   "colors": [
-    "grey",
-    "accent",
-    "accent",
-    "accent",
-    "green",
-    "navy"
-   ],
-   "max": 0.5,
-   "fmt": "0.00"
-  },
-  "terms": [
-   [
-    "Judge",
-    "a lip reader tuned to semg3. It scores how readable a video is."
-   ],
-   [
-    "LTX-2.5",
-    "a public model that makes video from text and a start frame."
-   ]
-  ],
-  "notes": "Next, I improved the video generator. The generator is LTX-2.5, a public text-to-video model. To score the video, I used a judge. The judge is a lip reader tuned to semg3. A lower judge error means the mouth is easier to read. The zero-shot generator had a judge error of 0.42. I trained a small LoRA on the patient's iPhone video and used a one-stage pipeline. This version is C4. Then I added a prompt for clear mouth movement. This version is V7. The judge error decreased to 0.17. Real video scores 0.08. C4 also passed a check on 40 new sentences. I also found large seed noise. After that, each test used three seeds."
  },
  {
   "id": "home_nulls",
@@ -711,6 +828,10 @@
    [
     "4 other voice generators",
     "failed quality rule"
+   ],
+   [
+    "Audio-driven video generators (4)",
+    "mouth moved too little"
    ],
    [
     "Synthetic video for home clips",
@@ -878,6 +999,10 @@
    [
     "Lip reader",
     "model that reads words from mouth video"
+   ],
+   [
+    "Lip sync",
+    "model that moves the mouth in a video to match audio"
    ],
    [
     "Judge",

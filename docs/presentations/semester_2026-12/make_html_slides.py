@@ -33,8 +33,9 @@ def header(s):
     pill = '<p class="pill win">Win</p>' if s.get("win") else ""
     if s.get("backup"):
         pill = '<p class="pill backup">Backup</p>'
-    return (f'<div class="top"><p class="tag">{tag}</p>{pill}</div>\n'
-            f'<h2>{e(s["title"])}</h2>\n')
+    tag_p = f'<p class="tag">{tag}</p>' if tag else ""
+    top = f'<div class="top">{tag_p}{pill}</div>\n'  # kept when empty so titles sit at one height
+    return top + f'<h2>{e(s["title"])}</h2>\n'
 
 
 def terms(s):
@@ -192,14 +193,14 @@ deck = {
     "createdOnFiles": {"v": 1, "at": "2026-12-14T10:50:06Z"},
     "lists": "css",
     "format": {"v": 1, "shared": ["project/deck.css"]},
-    "title": "Semester update, September to December 2026",
+    "title": "Advanced Project Fall 2026 Presentation",
     "cover": "title",
     "order": order,
     "sections": {
         "s1": {"description": "Goal, patients, timeline and test method.", "start": "title"},
         "s2": {"description": "semg1: synthetic voice and synthetic speech for ASR.", "start": "sep_tts"},
         "s3": {"description": "semg1 and semg2: streaming models.", "start": "semg2_win"},
-        "s4": {"description": "semg3: lip reading and synthetic video.", "start": "semg3_oracle"},
+        "s4": {"description": "semg3: lip reading and synthetic video.", "start": "audio_gens"},
         "s5": {"description": "Scoreboard, reusable tools and next steps.", "start": "scoreboard"},
         "s6": {"description": "Backup: null results, terms and sources.", "start": "backup_nulls"},
     },

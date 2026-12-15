@@ -11,7 +11,7 @@
    "project/deck.css"
   ]
  },
- "title": "Semester update, September to December 2026",
+ "title": "Advanced Project Fall 2026 Presentation",
  "cover": "title",
  "order": [
   "title",
@@ -24,9 +24,11 @@
   "oct1_win",
   "stack_win",
   "semg2_win",
+  "audio_gens",
+  "t2v_gens",
   "semg3_oracle",
-  "semg3_errors",
   "generator_win",
+  "semg3_errors",
   "home_nulls",
   "similarity_win",
   "scoreboard",
@@ -52,7 +54,7 @@
   },
   "s4": {
    "description": "semg3: lip reading and synthetic video.",
-   "start": "semg3_oracle"
+   "start": "audio_gens"
   },
   "s5": {
    "description": "Scoreboard, reusable tools and next steps.",

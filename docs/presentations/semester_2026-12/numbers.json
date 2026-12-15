@@ -204,5 +204,27 @@
  "S24_generators_failed": {
   "count": 4,
   "source": "asr_aug/gen/README.md, results/gen_gate/g1,g1d,g2,g3 reports"
+ },
+ "S25_audio_video_generators": {
+  "real_heldout30": 0.231,
+  "pass_bar": 0.372,
+  "latentsync_zs": 0.871,
+  "keysync": 0.995,
+  "latentsync_ft": 0.839,
+  "ft_clips": 240,
+  "splice_50word": 0.909,
+  "ltx_audio": 0.753,
+  "wan22_s2v": 0.964,
+  "n_audio_generators": 4,
+  "source": "Torch synvid/t2m/step1.md (D2 LatentSync 0.871, KeySync 0.995, G-LSft 0.839; splice set b 0.909); asr_aug/synvid/README.md A21 G5 (LTX audio 0.753, Wan2.2-S2V 0.964); a21/results.md (real 0.231)"
+ },
+ "S26_text_video_generators": {
+  "own_t2m": 0.142,
+  "ltx_zs": 0.314,
+  "mova": 0.738,
+  "ltx_lora": 0.459,
+  "lora_clips": 725,
+  "lora_settings": 12,
+  "source": "asr_aug/synvid/README.md A16 (G0 0.142), A21 G5 (LTX 0.314, MOVA 0.738), step 6 (LoRA 725 clips 0.459); a21/results.md"
  }
 }

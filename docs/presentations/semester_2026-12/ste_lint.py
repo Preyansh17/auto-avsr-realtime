@@ -11,7 +11,7 @@ Exit code 1 if any check fails.
 import json, re, sys
 from pathlib import Path
 
-ALLOW_ING = {"setting", "timing", "learning", "biasing", "rescoring", "boosting", "framing", "opening", "reading", "streaming", "lip-reading", "training", "decoding", "string", "during", "nothing", "something", "anything", "everything"}
+ALLOW_ING = {"splicing", "setting", "timing", "learning", "biasing", "rescoring", "boosting", "framing", "opening", "reading", "streaming", "lip-reading", "training", "decoding", "string", "during", "nothing", "something", "anything", "everything"}
 UNAPPROVED = {"utilize", "utilise", "leverage", "approximately", "numerous", "commence", "facilitate", "obtain", "additional",
               "prior", "subsequent", "regarding", "huge", "basically", "actually", "really", "just", "pretty"}
 IMPERATIVE = {"add", "average", "make", "run", "report", "train", "use", "check", "give", "continue", "combine", "fine-tune"}
