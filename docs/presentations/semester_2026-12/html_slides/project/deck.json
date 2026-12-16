@@ -17,13 +17,13 @@
   "title",
   "goal",
   "timeline",
-  "method",
   "sep_tts",
   "oct_ft",
   "oct_aug_null",
   "oct1_win",
   "stack_win",
   "semg2_win",
+  "asr_nulls",
   "audio_gens",
   "t2v_gens",
   "semg3_oracle",
@@ -31,17 +31,18 @@
   "semg3_errors",
   "home_nulls",
   "similarity_win",
-  "scoreboard",
-  "reuse",
+  "dec_tests",
+  "best_video",
   "next",
   "backup_nulls",
-  "backup_terms",
   "backup_sources",
-  "backup_sources_2"
+  "backup_sources_2",
+  "backup_sources_3",
+  "backup_sources_4"
  ],
  "sections": {
   "s1": {
-   "description": "Goal, patients, timeline and test method.",
+   "description": "Goal, patients and timeline.",
    "start": "title"
   },
   "s2": {
@@ -49,7 +50,7 @@
    "start": "sep_tts"
   },
   "s3": {
-   "description": "semg1 and semg2: streaming models.",
+   "description": "semg1 and semg2: streaming models and what did not help.",
    "start": "semg2_win"
   },
   "s4": {
@@ -57,11 +58,15 @@
    "start": "audio_gens"
   },
   "s5": {
-   "description": "Scoreboard, reusable tools and next steps.",
-   "start": "scoreboard"
+   "description": "semg3: similarity to real video, December tests, best clips.",
+   "start": "similarity_win"
   },
   "s6": {
-   "description": "Backup: null results, terms and sources.",
+   "description": "Next steps.",
+   "start": "next"
+  },
+  "s7": {
+   "description": "Backup: null results and sources.",
    "start": "backup_nulls"
   }
  },

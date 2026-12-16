@@ -1,19 +1,16 @@
-"""Checks on the built deck (run with a Python that has python-pptx).
+"""Checks on the HTML slides deck (html_slides/project/slides/*.html).
 
 1. Every number on a slide or in the notes is in numbers.json (or is a small structural number).
 2. No mention of Tianyu, his deployed model, or F1.
-3. Every slide has speaker notes; main slides have a Terms strip.
+3. Every slide has speaker notes.
 4. Chart data in slides.json matches numbers.json.
 """
 import json, re, sys
 from pathlib import Path
-from pptx import Presentation
 
 D = Path(__file__).parent
 N = json.load(open(D / "numbers.json"))
 S = json.load(open(D / "slides.json"))
-prs = Presentation(D / "semester_update_2026-12.pptx")
-
 allowed = set()
 def collect(o):
     if isinstance(o, dict):
@@ -36,29 +33,6 @@ def nums(text):
     t = re.sub(r"semg[123]", "", t)
     t = re.sub(r"\b(?:F[123]|C[24]X?|V[457]|LTX-2\.5|S8[bc])\b", "", t)
     return re.findall(r"\d+(?:\.\d+)?(?:e-\d+)?", t)
-
-for i, slide in enumerate(prs.slides, 1):
-    texts = []
-    for sh in slide.shapes:
-        if sh.has_text_frame:
-            if sh.text_frame.text.strip() == str(i):
-                continue  # page number box
-            texts.append(sh.text_frame.text)
-        if sh.has_table:
-            texts += [c.text for r in sh.table.rows for c in r.cells]
-    notes = slide.notes_slide.notes_text_frame.text if slide.has_notes_slide else ""
-    if not notes.strip():
-        errs.append(f"slide {i}: no notes")
-    full = "\n".join(texts + [notes])
-    if re.search(r"tianyu|deployed|\bF1 v|\bhis\b|\bhim\b", full, re.I):
-        errs.append(f"slide {i}: forbidden mention: {re.findall(r'(?i)tianyu|deployed|his|him', full)}")
-    if S[i - 1]["id"] == "backup_sources":
-        continue
-    for x in nums(full):
-        if x not in allowed and x.lstrip("0") not in allowed:
-            errs.append(f"slide {i} ({S[i-1]['id']}): number {x} not in numbers.json")
-    if not S[i - 1].get("backup") and S[i - 1]["layout"] != "title" and "TERMS" not in "\n".join(texts):
-        errs.append(f"slide {i}: Terms strip missing")
 
 for s in S:
     ch = s.get("chart")
@@ -83,16 +57,12 @@ if CS.exists():
             errs.append(f"html {f.stem}: forbidden mention")
         if f.stem.startswith("backup_sources"):
             continue
-        body = re.sub(r'style="[^"]*"', "", raw)
+        body = re.sub(r'(style|src|data-video|alt)="[^"]*"', "", raw)
         text = _html.unescape(re.sub(r"<[^>]+>", " ", body)).replace("\u00a0", " ")
         for x in nums(text):
             if x not in allowed and x.lstrip("0") not in allowed:
                 errs.append(f"html {f.stem}: number {x} not in numbers.json")
-        sid = f.stem
-        meta = next((s for s in S if s["id"] == sid), None)
-        if meta and not meta.get("backup") and meta["layout"] != "title" and 'class="terms"' not in raw:
-            errs.append(f"html {sid}: Terms strip missing")
 
 print("\n".join(errs) if errs else "")
-print(f"verify: {len(prs.slides)} slides, {len(errs)} issue(s)")
+print(f"verify: {len(list(CS.glob('*.html')))} slides, {len(errs)} issue(s)")
 sys.exit(1 if errs else 0)

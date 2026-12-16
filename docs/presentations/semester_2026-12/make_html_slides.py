@@ -30,7 +30,7 @@ def col(k):
 
 def header(s):
     tag = e(s.get("section", "")) if s.get("section") else ""
-    pill = '<p class="pill win">Win</p>' if s.get("win") else ""
+    pill = ""
     if s.get("backup"):
         pill = '<p class="pill backup">Backup</p>'
     tag_p = f'<p class="tag">{tag}</p>' if tag else ""
@@ -39,11 +39,11 @@ def header(s):
 
 
 def terms(s):
-    t = s.get("terms")
+    t = s.get("key")
     if not t:
         return ""
     items = "".join(f'<p class="term"><b>{e(a)}:</b> {e(b)}</p>' for a, b in t)
-    return (f'<div class="terms"><p class="terms-label">Terms</p>'
+    return (f'<div class="terms"><p class="terms-label">{e(s.get("key_label", "Key"))}</p>'
             f'<div class="terms-list n{len(t)}">{items}</div></div>\n')
 
 
@@ -82,17 +82,26 @@ def gbar(ch):
             f'<div class="legend">{legend}</div>' + "".join(groups) + "</div>")
 
 
+FACTORS = [("F1", "Mouth appearance", "Brightness, contrast, sharpness and size of the mouth area."),
+           ("F2", "Mouth opening", "How wide the lips open, the range of opening, and how fast the lips move (lip landmarks)."),
+           ("F3", "Timing", "Pause before speech, length of speech, pause after speech, seconds per word.")]
+
+
 def diagram():
     rows = "".join(
-        f'<div class="frow"><p class="fchip{" hl" if i == 1 else ""}">{tag}</p>'
-        f'<div class="fbody"><p class="fname">{name}</p>'
-        f'<div class="fscale"><p class="fend real">0 = real vs real</p><div class="fline"></div>'
-        f'<p class="fend zs">1 = old zero-shot</p></div></div></div>'
-        for i, (tag, name) in enumerate([("F1", "Mouth appearance"), ("F2", "Mouth opening"), ("F3", "Timing")]))
-    return ('<div class="chart"><p class="chart-title">Similarity scorecard: gap position per factor</p>'
-            + rows +
-            '<div class="icc"><p class="icc-num">ICC 0.917</p>'
-            '<p class="icc-txt">manual vs automatic lip points, 62 frames</p></div></div>')
+        f'<div class="frow"><p class="fchip{" hl" if i == 2 else ""}">{tag}</p>'
+        f'<div class="fbody"><p class="fname">{e(name)}</p><p class="fdesc">{e(desc)}</p></div></div>'
+        for i, (tag, name, desc) in enumerate(FACTORS))
+    return ('<div class="chart"><p class="chart-title">Similarity scorecard: 3 factors</p>' + rows + "</div>")
+
+
+def videos(s):
+    cells = "".join(
+        f'<div class="vcell"><img src="{v["still"]}" data-video="{v["clip"]}" alt="{html.escape(v["alt"])}" '
+        f'class="vid" style="width:540px;height:358px"><p class="vcap">{e(v["caption"])}</p></div>'
+        for v in s["videos"])
+    return (f'{bullets(s["bullets"], "bullets vb")}<div class="vrow">{cells}</div>'
+            f'<p class="vnote">{e(s["video_note"])}</p>')
 
 
 def table(head, rows, cls="tbl", widths=None):
@@ -111,7 +120,6 @@ def slide_html(s, sid=None, body_override=None, title_override=None):
     L = s["layout"]
     if L == "title":
         return (f'<section id="{sid}" class="cover">\n'
-                f'<p class="cover-tag">Semester update</p>\n'
                 f'<h1>{e(s["title"])}</h1>\n'
                 f'<p class="cover-sub">{e(s["subtitle"])}</p>\n'
                 f'<div class="cover-pts"><p class="cpt">semg1</p><p class="cpt">semg2</p><p class="cpt">semg3</p></div>\n'
@@ -149,7 +157,10 @@ def slide_html(s, sid=None, body_override=None, title_override=None):
         elif L == "table":
             lead = f'<p class="lead sm">{e(s["lead"])}</p>' if s.get("lead") else ""
             why = f'<p class="why">{e(s["why"])}</p>' if s.get("why") else ""
-            body = lead + table(s["table"]["head"], s["table"]["rows"], widths=["58%", "42%"]) + why
+            cls = "tbl sm" if len(s["table"]["head"]) > 2 else "tbl"
+            body = lead + table(s["table"]["head"], s["table"]["rows"], cls, widths=s.get("widths", ["58%", "42%"])) + why
+        elif L == "video":
+            body = videos(s)
         elif L == "scoreboard":
             body = ('<div class="sb">'
                     '<div class="sb-col wide"><p class="sb-head good">Improved: my baseline → my best</p>'
@@ -172,10 +183,11 @@ files = {}
 for s in S:
     if s["layout"] == "sources":
         rows = [[k.split("_")[0], v["source"]] for k, v in N.items() if not k.startswith("_")]
-        half = (len(rows) + 1) // 2
-        for j, part in enumerate((rows[:half], rows[half:])):
-            sid = s["id"] if j == 0 else s["id"] + "_2"
-            t = s["title"] + (" (1 of 2)" if j == 0 else " (2 of 2)")
+        per = 10
+        parts = [rows[i:i + per] for i in range(0, len(rows), per)]
+        for j, part in enumerate(parts):
+            sid = s["id"] if j == 0 else f'{s["id"]}_{j + 1}'
+            t = s["title"] + f" ({j + 1} of {len(parts)})"
             body = table(["Ref", "Source (Torch = /scratch/pa2753)"], part, "tbl src", ["8%", "92%"])
             ss = dict(s, notes=s.get("notes", "") if j == 0 else
                       "This slide continues the list of sources. Each line gives the file that holds the number.")
@@ -197,12 +209,13 @@ deck = {
     "cover": "title",
     "order": order,
     "sections": {
-        "s1": {"description": "Goal, patients, timeline and test method.", "start": "title"},
+        "s1": {"description": "Goal, patients and timeline.", "start": "title"},
         "s2": {"description": "semg1: synthetic voice and synthetic speech for ASR.", "start": "sep_tts"},
-        "s3": {"description": "semg1 and semg2: streaming models.", "start": "semg2_win"},
+        "s3": {"description": "semg1 and semg2: streaming models and what did not help.", "start": "semg2_win"},
         "s4": {"description": "semg3: lip reading and synthetic video.", "start": "audio_gens"},
-        "s5": {"description": "Scoreboard, reusable tools and next steps.", "start": "scoreboard"},
-        "s6": {"description": "Backup: null results, terms and sources.", "start": "backup_nulls"},
+        "s5": {"description": "semg3: similarity to real video, December tests, best clips.", "start": "similarity_win"},
+        "s6": {"description": "Next steps.", "start": "next"},
+        "s7": {"description": "Backup: null results and sources.", "start": "backup_nulls"},
     },
     "faces": {
         "space-grotesk": {"family": "Space Grotesk",

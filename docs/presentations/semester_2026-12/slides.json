@@ -4,7 +4,7 @@
   "layout": "title",
   "title": "Advanced Project Fall 2026 Presentation",
   "subtitle": "Speech and lip-reading models for three patients · September to December 2026 · Preyansh Agrawal",
-  "notes": "This talk shows my work from September to December. I worked on three patients: semg1, semg2 and semg3. I tell the work in the order that I did it. For each step, I show what I did, what helped, and what did not help. Most experiments did not improve the result. Some experiments gave clear improvements, and I show those first in each part. All numbers in this talk come from the result files on the clusters. I checked each number again before I made the slides. Each slide has a Terms box at the bottom. The box explains the technical words on that slide. Please ask questions at any time."
+  "notes": "This talk shows my work from September to December. I worked on three patients: semg1, semg2 and semg3. I tell the work in the order that I did it. For each step, I show the model, the training data, the test data, and the result. I also show what did not help, and the reason when I know it. Most experiments did not improve the result. Some experiments gave clear improvements, and I show those first in each part. The talk has four parts. First, synthetic speech for semg1. Second, speech models for semg1 and semg2. Third, synthetic lip video for semg3. Fourth, a new measure for synthetic video."
  },
  {
   "id": "goal",
@@ -25,21 +25,7 @@
     "body": "Larynx removed. Weak voice, normal mouth movement.\nModel type: lip reading from video."
    }
   ],
-  "terms": [
-   [
-    "ASR",
-    "software that changes speech audio into text."
-   ],
-   [
-    "Lip reading",
-    "software that gets text from video of the mouth."
-   ],
-   [
-    "WER",
-    "word error rate: the percent of words that are wrong. Lower is better."
-   ]
-  ],
-  "notes": "The goal is simple. A model must change what the patient says into correct text. Each patient has a different problem. semg1 had a stroke and has severe dysarthria. Dysarthria is weak or unclear speech from a muscle control problem. semg2 has Parkinson's disease, and the speech problem is milder. For semg1 and semg2, I used audio models. semg3 had the larynx removed. The voice is very weak, but the mouth moves normally. For semg3, the model reads the lips from video. I measure all models with word error rate, or WER. WER is the percent of words that are wrong. A lower WER is better. Each patient has very little recorded data. This small amount of data is the main problem in all parts of this work."
+  "notes": "The goal is simple. A model must change what the patient says into correct text. Each patient has a different problem. semg1 had a stroke and has severe dysarthria. The speech is slow and unclear. semg2 has Parkinson's disease, and the speech problem is milder. For semg1 and semg2, I used audio models. semg3 had the larynx removed. The voice is very weak, but the mouth moves normally. For semg3, the model reads the lips from video. I measure all models with word error rate, or WER. Each patient has very little recorded data: a few hundred clips per patient. This small amount of data is one of the main problems for each model in this work. It is also the reason that I tried synthetic data many times. On each slide, I name the model, the training data and the test data."
  },
  {
   "id": "timeline",
@@ -72,44 +58,7 @@
     "what": "New measure: how similar is synthetic video to real video"
    }
   ],
-  "terms": [
-   [
-    "Synthetic",
-    "made by a computer model, not recorded from the patient."
-   ],
-   [
-    "Streaming",
-    "the model writes text while the person speaks."
-   ]
-  ],
-  "notes": "This is the order of the work. In September, I checked if a computer voice can sound like semg1. In October, I fine-tuned the voice generator on semg1 recordings. Then I used its synthetic speech as extra data to train speech recognition models. In late October and early November, I combined data from semg1 and semg2. I also averaged several models into one model. I trained streaming models, which give text while the person speaks. In November, I moved to semg3. I made synthetic lip video to teach the lip reader new words. In December, I changed the goal. I built a measure that tells how similar synthetic video is to real video. The next slides follow this order."
- },
- {
-  "id": "method",
-  "layout": "bullets_icon",
-  "title": "How I test a result",
-  "bullets": [
-   "I wrote the pass rule before each experiment.",
-   "I trained each setting with 3 to 10 seeds.",
-   "I compared results with a paired 95 % confidence interval.",
-   "I recorded each result, also when the result was negative."
-  ],
-  "callout": "25 experiment families on semg3 alone",
-  "terms": [
-   [
-    "Seed",
-    "the start value for random numbers. A new seed gives a new run."
-   ],
-   [
-    "Confidence interval (CI)",
-    "the range that holds the true difference with 95 % confidence."
-   ],
-   [
-    "Pre-registration",
-    "a pass rule that I write before I know the result."
-   ]
-  ],
-  "notes": "This slide shows how I decide if a result is real. First, I wrote the pass rule before each experiment. This step stops me from a choice of the rule after I see the numbers. Second, the test sets are small. One run can be lucky. So I trained each setting with three to ten seeds. A seed is the start value for the random numbers. Third, I compared the new setting and the old setting on the same sentences. I used a 95 percent confidence interval. If the interval includes zero, I do not claim an improvement. Fourth, I recorded every result in the project plan. Negative results are also in the record. For semg3 alone, the record has 25 experiment families."
+  "notes": "This is the order of the work. In September, I checked if a computer voice can sound like semg1. In October, I fine-tuned the voice generator on semg1 recordings. Then I used its synthetic speech as extra data to train speech recognition models. In late October and early November, I combined data from semg1 and semg2. I also averaged several models into one model. I trained streaming models, which give text while the person speaks. In November, I moved to semg3. I made synthetic lip video to teach the lip reader new words. I tried many video generators and many recipes. In December, I saw a problem. A generator can make video that is easy to read but not similar to real video. So I built a measure of how similar synthetic video is to real video. Then I used this measure to test the last recipes and to pick the best clips."
  },
  {
   "id": "sep_tts",
@@ -117,15 +66,15 @@
   "section": "semg1 · September",
   "title": "Can a synthetic voice sound like semg1?",
   "bullets": [
-   "I tested a public voice model with no patient training.",
-   "Five joined reference clips increased the voice match from 0.52 to 0.65.",
-   "Two real clips of the patient score 0.69.",
-   "Only 37–44 % of clips had a length within ±20 % of the real clip."
+   "Model: Higgs Audio v2 (public text-to-speech), no training on semg1. Input: text + reference clips of semg1.",
+   "Test: 308 semg1 sentences; each synthetic clip against the real clip of the same text.",
+   "Voice match = TitaNet score: cosine similarity of two speaker embeddings from TitaNet, a speaker-verification model.",
+   "Other measures: WavLM voice match, pitch, words per second, phoneme errors (PathBench), clip length."
   ],
-  "result": "Voice: close. Timing: not controlled.",
+  "result": "Voice: close (0.65 vs 0.69). Length: only 37–44 % of clips within ±20 %.",
   "chart": {
    "type": "bar",
-   "title": "Voice match (higher is more similar)",
+   "title": "TitaNet voice match (1.0 = same voice)",
    "labels": [
     "1 reference clip",
     "5 joined clips",
@@ -144,34 +93,18 @@
    "max": 0.8,
    "fmt": "0.00"
   },
-  "terms": [
-   [
-    "TTS",
-    "text-to-speech: a model that makes speech audio from text."
-   ],
-   [
-    "Zero-shot",
-    "a model used with no training on this patient."
-   ],
-   [
-    "Voice match",
-    "a similarity score of two voices (TitaNet model)."
-   ]
-  ],
-  "notes": "In September, I asked a basic question. Can a text-to-speech model sound like semg1 without any training on semg1? I used a public model called Higgs Audio. I gave it short reference clips of the patient. With one reference clip, the voice match score was 0.52. When I joined five reference clips, the score increased to 0.65. Two real clips of the same patient score 0.69. So the voice was close to the real voice. But the timing was not controlled. Only 37 to 44 percent of the synthetic clips had a length within 20 percent of the real clip. I also built the measurement tools for this test. These tools measure voice, pace, pitch and word errors. I used them again in October."
+  "notes": "In September, I asked a basic question. Can a text-to-speech model sound like semg1 without any training on semg1? I used a public model called Higgs Audio, version 2. I gave it the sentence text and short reference clips of the patient. The test had 308 semg1 sentences. For each sentence, I compared the synthetic clip with the real clip of the same text. The main measure is voice match. TitaNet is a speaker-verification model from NVIDIA. It turns a voice into a vector. The voice match score is the cosine similarity of two such vectors. One means the same voice. With one reference clip, the score was 0.52. With five joined clips, the score increased to 0.65. Two real clips of the patient score 0.69, so this is the upper limit. WavLM, a second voice model, agreed: 0.908 against a real limit of 0.918. I also measured pitch, words per second, phoneme errors with PathBench, and clip length. The pitch was close: 160 against 152 hertz. But the speech was slower: 1.29 against 1.84 words per second. And only 37 to 44 percent of clips had the correct length."
  },
  {
   "id": "oct_ft",
   "layout": "chart_right",
   "section": "semg1 · October",
-  "win": true,
   "title": "Fine-tuned voice generator: better timing",
   "bullets": [
-   "I fine-tuned the voice model on 22 minutes of semg1 speech.",
-   "Length control: 42 % → 73 % of clips within ±20 %.",
-   "Overlong clips: 13.7 % → 0 %.",
-   "The choice of reference clip no longer changed the output (spread 0.31 → 0.03).",
-   "2 of 3 settings passed all pre-registered rules (229 held-out sentences)."
+   "Model: Higgs Audio v2 + LoRA (rank 64), fine-tuned on about 22 minutes of semg1 speech.",
+   "Test: 229 held-out sentences (5 folds, never in training), 267 real clips, 3 seeds.",
+   "Length within ±20 % of the real clip: 42 % → 73 %. Overlong clips: 13.7 % → 0 %.",
+   "Voice match: 0.65 → 0.67. Spread across reference clips: 0.31 → 0.03."
   ],
   "chart": {
    "type": "grouped",
@@ -201,74 +134,46 @@
    "max": 100,
    "fmt": "0.0"
   },
-  "terms": [
-   [
-    "LoRA",
-    "small add-on weights that fine-tune a large model at low cost."
-   ],
-   [
-    "Fine-tune",
-    "continue to train a model on new data."
-   ],
-   [
-    "Held-out",
-    "data that the model did not see in training."
-   ]
-  ],
-  "notes": "In early October, I fine-tuned the voice model on the patient. I used about 22 minutes of semg1 speech. I used LoRA, which adds a small set of new weights to a large model. Then I tested on 229 sentences that the model did not see. Each test used three seeds. The timing improved a lot. Before, 42 percent of clips had the correct length within 20 percent. After, 73 percent had the correct length. Before, 13.7 percent of clips were more than two times too long. After, almost no clips were too long. The choice of reference clip also stopped a change in the output. Two of the three settings passed every rule that I wrote before the test."
+  "notes": "In early October, I fine-tuned the voice model on the patient. I used about 22 minutes of semg1 speech with LoRA. LoRA adds a small set of new weights to the large model, and only these weights train. I used rank 64. I split the sentences into five folds. For each fold, I tested a model that did not train on that fold. So the test has 229 sentences that the model did not see, with 267 real clips. Each test used three seeds. The timing improved a lot. Before, 42 percent of clips had the correct length within 20 percent. After, 73 percent had the correct length. Before, 13.7 percent of clips were more than two times too long. These clips repeat words or add noise at the end. After, almost no clips were too long. The voice match also increased a little: from 0.65 to 0.67. The choice of reference clip also stopped a change in the output. Before, a different reference clip gave a different result. After, the spread was very small. So the fine-tuned model is a stable source of synthetic semg1 speech."
  },
  {
   "id": "oct_aug_null",
   "layout": "two_col",
   "section": "semg1 · October",
   "title": "Synthetic speech to train ASR: first try",
-  "left_head": "Result: no detectable effect",
+  "left_head": "Result: no change that I could measure",
   "left": [
-   "semg1, 40 test sentences: no change in 7 new seeds.",
-   "TORGO, 8 speakers: 33.5 % → 33.1 % WER (p = 0.75).",
-   "Reason: a 40-sentence test can detect only a change of 4–5 points."
+   "semg1: Whisper large-v3 and Nemotron, fine-tuned on 314 real clips ± Higgs clips. Test: 40 sentences. No change in 7 new seeds.",
+   "TORGO (8 speakers): Whisper large-v3, 1,693 train clips, 539 test clips: 33.5 % → 33.1 % WER.",
+   "p = 0.75: a change this small comes from chance 75 % of the time.",
+   "Reason: a small test set gives a large spread between seeds. A 40-sentence test shows only a change of 4–5 points."
   ],
   "right_head": "Useful result: two bugs found and fixed",
   "right": [
-   "Nemotron: the learning rate was 1e-6, not 1e-4.",
+   "Nemotron: I set 1e-4, but the default schedule cut it to the 1e-6 floor.",
+   "At 1e-6 the model needed about 200 epochs; at 1e-4 it learned in 9.",
    "Whisper: training and decoding used different prompts.",
    "I fixed both. Each later experiment used the fixed recipes."
   ],
-  "terms": [
-   [
-    "TORGO",
-    "a public data set of speakers with dysarthria."
-   ],
-   [
-    "Learning rate",
-    "the size of each weight update in training."
-   ],
-   [
-    "Whisper, Nemotron",
-    "two public speech recognition models."
-   ]
-  ],
-  "notes": "Next, I added the synthetic speech to the training data of two ASR models, Whisper and Nemotron. On semg1, the test set had only 40 sentences. In seven new seeds, I saw no change. I also did the same test on TORGO, a public data set with eight speakers. The WER changed from 33.5 to 33.1 percent. That difference is not significant. With a test this small, I can only detect a change of four to five points. During the review of these runs, I found two bugs. In Nemotron, the real learning rate was one hundred times too small. In Whisper, the prompt in training was different from the prompt in decoding. I fixed both bugs. Every experiment after that used the fixed recipes."
+  "notes": "In October, I used synthetic speech as extra training data for speech recognition. On semg1, I fine-tuned Whisper large-v3 and Nemotron on 314 real clips, with and without Higgs clips. The test had only 40 sentences. Seven new seeds showed no change. On TORGO, a public set of eight speakers with dysarthria, I trained Whisper large-v3 on 1,693 clips and tested on 539 clips. The WER changed from 33.5 to 33.1 percent. The p value is 0.75. This means that chance gives a change this small three times in four. So the change is not real. Why did the semg1 test show nothing? A small test set gives a large spread between seeds. So a 40-sentence test can only show a change of four to five points. This work also found two bugs. For Nemotron, I set a learning rate of 1e-4. The default NeMo schedule cut it down to the floor of 1e-6. At 1e-6, the model needed about 200 epochs. At 1e-4, it learned in nine epochs. For Whisper, training and decoding used different prompts. I fixed both bugs before all later experiments."
  },
  {
   "id": "oct1_win",
   "layout": "chart_right",
   "section": "semg1 · late October",
-  "win": true,
   "title": "New semg1 recordings: synthetic speech helps on unseen sentences",
   "bullets": [
-   "New recordings from 1 October gave a new test.",
-   "Unseen sentences: 29.7 % → 22.0 % WER with synthetic speech.",
-   "Difference −7.7 points, 95 % CI [−12.6, −3.3], 10 seeds.",
-   "Without new real data: 81.3 % → 66.5 %.",
-   "Known sentences stayed near 7 % (no room left)."
+   "Model: Whisper large-v3, full fine-tune, 10 seeds.",
+   "Train: 314 old clips + 240 clips from 1 October; + Higgs clips (50 % of the real count) from the fine-tuned voice.",
+   "Test: 49 unseen sentences and 30 known sentences (1 October session).",
+   "Unseen: 29.7 % → 22.0 % WER. Known sentences stayed near 7 % (no room left)."
   ],
   "chart": {
    "type": "grouped",
-   "title": "WER on unseen sentences (%)",
+   "title": "WER on 49 unseen sentences (%)",
    "labels": [
-    "Old data only",
-    "Old + new real data"
+    "Old clips only",
+    "Old + 1 October clips"
    ],
    "series": [
     {
@@ -291,35 +196,25 @@
    "max": 100,
    "fmt": "0.0"
   },
-  "terms": [
-   [
-    "Unseen (OOV) sentences",
-    "test sentences with words that are not in the training data."
-   ],
-   [
-    "Points",
-    "percentage points: the difference between two percent values."
-   ]
-  ],
-  "notes": "In late October, new semg1 recordings arrived from the first of October. These gave a cleaner test. I trained Whisper with and without synthetic speech. I used ten seeds. On unseen sentences, the WER decreased from 29.7 to 22.0 percent. The difference is minus 7.7 points. The 95 percent interval is from minus 12.6 to minus 3.3, so it does not include zero. When I trained on old data only, the effect was larger: from 81.3 to 66.5 percent. On known sentences, WER stayed near 7 percent with or without synthetic speech. That test has almost no room left to improve. This was my first clear positive result with synthetic data."
+  "notes": "Then new semg1 recordings arrived from the first of October. These gave a cleaner test. I trained Whisper large-v3 with and without synthetic speech. This was a full fine-tune of the whole model. The real data had 314 old clips and 240 new clips. The synthetic clips came from the fine-tuned voice model. Their number was half the number of real clips. I used ten seeds. The test came from the first of October session. It had 49 unseen sentences and 30 known sentences. On the 49 unseen sentences, the WER decreased from 29.7 to 22.0 percent. When I trained on old data only, the effect was larger: from 81.3 to 66.5 percent. The old data has none of the new sentences, so synthetic speech helps more there. On 30 known sentences, WER stayed near 7 percent with or without synthetic speech. That test has almost no room left to improve. This shows that synthetic data helped on sentences that the model did not see. This was my first clear positive result with synthetic data."
  },
  {
   "id": "stack_win",
   "layout": "chart_right",
   "section": "semg1 · late October",
-  "win": true,
   "title": "Combine data and average models: unseen-sentence WER 21.2 % → 8.1 %",
   "bullets": [
-   "Add semg2 data and synthetic speech: −6.0 points, CI [−11.6, −1.0].",
-   "Average the weights of 5 runs into one model (a soup): 8.1 %.",
-   "Tried, no effect: word-list biasing and language-model rescoring.",
-   "Reason: the decoder repeated words in loops."
+   "Model: Whisper large-v3 (encoder fine-tune), 5 seeds.",
+   "Before: 554 semg1 clips (314 old + 240 from 1 October).",
+   "Then: + 240 semg2 clips + 397 Higgs clips (3 voices).",
+   "Soup: average the weights of the 5 runs into one model.",
+   "Test: 49 unseen semg1 sentences."
   ],
   "chart": {
    "type": "bar",
-   "title": "semg1 WER on unseen sentences (%)",
+   "title": "semg1 WER on 49 unseen sentences (%)",
    "labels": [
-    "Before (one run)",
+    "554 semg1 clips (one run)",
     "+ semg2 + synthetic",
     "Soup of 5 runs"
    ],
@@ -336,34 +231,23 @@
    "max": 25,
    "fmt": "0.0"
   },
-  "terms": [
-   [
-    "Soup",
-    "one model made from the average of the weights of several runs."
-   ],
-   [
-    "Biasing",
-    "give the decoder a list of words that the patient often uses."
-   ]
-  ],
-  "notes": "Next, I combined the parts that helped. I added semg2 recordings and synthetic speech to the semg1 training data. On semg1 unseen sentences, WER decreased by 6.0 points. The interval does not include zero. Then I averaged the weights of five runs into one model. We call this a model soup. The soup decreased WER to 8.1 percent. The start value was 21.2 percent. I also tried two decode methods. The first gives the decoder a list of expected words. The second rescores the outputs with a language model. Neither method helped. The main problem was repetition. The decoder sometimes repeated words in a loop, and the WER became very high."
+  "notes": "Next, I combined more data in one model. The model is Whisper large-v3, and I fine-tuned its encoder. The first model trained on 554 semg1 clips: 314 old clips and 240 clips from the first of October. The second model also had 240 semg2 clips and 397 synthetic clips. The synthetic clips came from three fine-tuned voices: two for semg1 and one for semg2. The test had 49 unseen semg1 sentences. The WER decreased from 21.2 to 15.2 percent. This change adds two things at once, so I cannot say which part helped more. Then I averaged the weights of five runs into one model. We call this a model soup. Each run had a different seed but the same data. The soup decreased the WER to 8.1 percent. The soup also helped semg2: unseen-sentence WER was 1.75 percent. The known-sentence test did not improve, because it was already near its floor. After this result, I used soups in most later work."
  },
  {
   "id": "semg2_win",
   "layout": "chart_right",
   "section": "semg1 + semg2 · Oct to Nov",
-  "win": true,
-  "title": "Streaming models: large decrease from zero-shot",
+  "title": "Streaming models for semg1 and semg2",
   "bullets": [
-   "semg1: new streaming model, 97.6 % → 6.3 % after fine-tune.",
-   "semg2 offline: 69.9 % → 4.1 % (open sentences).",
-   "semg2 fast mode (0.16 s): 75.2 % → 8.9 %.",
-   "Streaming-aware training: 34.4 % → 25.9 % at 0.08 s chunks.",
-   "Tried, no effect: phrase boosting, test-time adaptation, 4 other voice generators."
+   "Base: NVIDIA Nemotron streaming 0.6B and Nemotron unified 0.6B (both public).",
+   "semg1: unified, fine-tuned on 794 real clips: 97.6 % → 6.3 % (30 test sentences).",
+   "semg2 offline: unified, fine-tuned on 429 real + 5,378 Higgs clips, soup of 3.",
+   "semg2 at 0.16 s: streaming model, fine-tuned on 429 real clips, soup of 3.",
+   "Streaming-aware training (unified, 0.08 s chunks): 34.4 % → 25.9 %."
   ],
   "chart": {
    "type": "grouped",
-   "title": "semg2 WER (%): public model vs my best model",
+   "title": "semg2 WER (%): 38 open sentences, 34 conversation clips",
    "labels": [
     "Open sentences, offline",
     "Conversation, offline",
@@ -372,7 +256,7 @@
    ],
    "series": [
     {
-     "name": "Public model, no patient data",
+     "name": "Zero-shot Nemotron streaming",
      "values": [
       69.9,
       59.7,
@@ -382,7 +266,7 @@
      "color": "grey"
     },
     {
-     "name": "My best fine-tuned soup",
+     "name": "My fine-tuned soup",
      "values": [
       4.1,
       2.7,
@@ -395,37 +279,65 @@
    "max": 80,
    "fmt": "0.0"
   },
-  "terms": [
-   [
-    "Offline",
-    "the model reads the full clip before it writes text."
-   ],
-   [
-    "Latency",
-    "the delay between speech and text."
-   ],
-   [
-    "Streaming-aware training",
-    "train the model with short chunks, as in real use."
-   ]
+  "notes": "Next, I trained streaming models. A streaming model writes text while the person speaks. This is necessary for an app on a phone. I used two public NVIDIA models with 0.6 billion weights: Nemotron streaming and Nemotron unified. For semg1, I fine-tuned the unified model on 794 real clips from both patients. The WER on 30 test sentences decreased from 97.6 to 6.3 percent. For semg2, the test has 38 open sentences and 34 conversation clips. The training data had 429 real semg2 clips. The grey bars are the public streaming model with no patient data. Offline, the best model is the unified model with the 429 real clips and 5,378 Higgs clips from the lab pool. A soup of three seeds gave 4.1 percent on open sentences. At a delay of 0.16 seconds, the best model is the streaming model with the 429 real clips. Its soup gave 8.9 percent. I also trained the unified model with the same short chunks that it sees in use. At 0.08-second chunks, the WER decreased from 34.4 to 25.9 percent."
+ },
+ {
+  "id": "asr_nulls",
+  "layout": "table",
+  "section": "semg1 + semg2 · Oct to Nov",
+  "title": "Tried on semg1 and semg2: no gain",
+  "lead": "Same models and test sets as the two slides before.",
+  "widths": [
+   "30%",
+   "40%",
+   "30%"
   ],
-  "notes": "This slide shows streaming speech recognition for semg1 and semg2. On semg1, a new public streaming model had 97.6 percent WER with no patient data. After fine-tune, the WER was 6.3 percent. On semg2, the public model had about 70 percent WER on open sentences. My best fine-tuned soup had 4.1 percent offline. In the fast mode with 0.16 seconds of delay, WER decreased from 75.2 to 8.9 percent. I also found that one model trained only on full clips. I added training on short chunks. At 0.08 second chunks, WER decreased from 34.4 to 25.9 percent. Three ideas did not help: phrase boosting, test-time adaptation, and four other voice generators. All four generators failed the quality rule."
+  "table": {
+   "head": [
+    "What I tried",
+    "How it works",
+    "Result"
+   ],
+   "rows": [
+    [
+     "Phrase boosting (Nemotron streaming, semg2)",
+     "The decoder gets a list of training phrases and gives them a higher score.",
+     "No gain: boosted phrases replaced correct words."
+    ],
+    [
+     "Test-time adaptation, SGEM (Whisper large-v3)",
+     "For each test clip, update the LayerNorm weights to lower the output entropy. No labels.",
+     "No gain: change within ±0.3 points."
+    ],
+    [
+     "Word-list prompt, n-gram fusion, LLM rescoring (Whisper)",
+     "Give the decoder the word list, or add scores from an n-gram model or Qwen2.5-1.5B.",
+     "No gain: the decoder repeated words in loops. Loop guards: not tried."
+    ],
+    [
+     "4 other voice generators (G1, G1d, ProtoDisent, VoxCPM2 + LoRA)",
+     "Rule: closer than Higgs to real patient speech on speaking rate, voice match and word errors.",
+     "All failed: too slow, too fast, or too clear."
+    ]
+   ]
+  },
+  "notes": "This slide shows four ideas that did not help on semg1 and semg2. The models and test sets are the same as on the last two slides. Phrase boosting gives the decoder a list of phrases from the training text. The decoder then gives these phrases a higher score. The boosted phrases replaced correct words, so the WER did not improve. Test-time adaptation, or SGEM, changes a small part of the model for each test clip. It needs no labels. It changes the LayerNorm weights to lower the uncertainty of the output. The change was within 0.3 points. Next, I gave Whisper the list of target words. I also added scores from an n-gram model or from a small language model. All three made Whisper repeat words in loops. I did not try loop guards, because the soup already had 8.1 percent WER. Last, I tested four other voice generators. Each generator had to be closer than Higgs to the real patient speech. The rule used speaking rate, voice match and word errors. All four failed. Their speech was too slow, too fast, or too clear."
  },
  {
   "id": "audio_gens",
   "layout": "chart_right",
   "section": "semg3 · November",
-  "title": "Video generators driven by audio: none passed",
+  "title": "Video generators driven by audio: none worked",
   "bullets": [
-   "Goal: lip video of new sentences to train the lip reader.",
-   "Input: synthetic speech and a real face clip.",
-   "LatentSync, KeySync, Wan2.2-S2V and LTX-2.5 (audio mode) all failed.",
-   "A fine-tune on 240 patient clips did not fix it."
+   "Goal: lip video of new sentences to train the lip reader. Input: audio + a real face clip.",
+   "semg3 has almost no voice, so I drove them with healthy synthetic speech (Higgs).",
+   "No real audio–mouth pairs exist to fine-tune on. The one fine-tune (LatentSync) used synthetic speech retimed onto 240 clips.",
+   "Judge: USR 2.0 Huge lip reader, no semg3 training. Its WER shows how readable the mouth is. Test: 100 new sentences."
   ],
   "result": "Reason: the mouth moved less and slower than in real video.",
   "chart": {
    "type": "bar",
-   "title": "Judge error (lower is better; pass: 0.37 or less)",
+   "title": "Judge error (WER; lower = easier to read)",
    "labels": [
     "Real video",
     "LatentSync",
@@ -456,43 +368,29 @@
    "max": 1.0,
    "fmt": "0.00"
   },
-  "terms": [
-   [
-    "Lip sync",
-    "a model that moves the mouth in a video to match an audio track."
-   ],
-   [
-    "Judge",
-    "a lip reader that scores how readable a video is."
-   ],
-   [
-    "Word splicing",
-    "join real clips of single words into a new sentence."
-   ]
-  ],
-  "notes": "In November, I moved to semg3. semg3 has many words that the lip reader never saw. My plan was to make video of new sentences and add it to training. First, I tried generators that use audio. Each generator gets synthetic speech audio and a real clip of the patient's face. Then it moves the mouth to match the audio. To score each video, I used a judge. The judge is a lip reader. A lower judge error means that the video is easier to read. Real video scores 0.23. The pass rule was 0.37 or less. LatentSync, KeySync, Wan2.2-S2V and LTX-2.5 in audio mode all failed. A fine-tune of LatentSync on 240 patient clips did not fix it. Word splicing from real clips also failed. In each failed video, the mouth moved less and slower than the mouth of the patient."
+  "notes": "In November, I moved to semg3. The lip reader needs video of new sentences. So I tried to make lip video with public generators. These generators move the mouth in a real face clip to match an audio track. I tested LatentSync, KeySync, Wan2.2-S2V and LTX-2.5 in audio mode. I also tried word splicing: I joined real clips of single words into a new sentence. semg3 has almost no voice. So I drove each generator with healthy synthetic speech from Higgs. There are no real pairs of patient audio and mouth movement. So a normal fine-tune is not possible. For LatentSync, I retimed synthetic speech onto 240 patient clips and fine-tuned on that. The judge is a public lip reader, USR 2.0 Huge, with no training on semg3. It reads each clip. Its word error rate shows how readable the mouth movement is. The test had 100 new sentences. Real video scores 0.23. All audio-driven generators scored 0.75 or worse. The fine-tune changed LatentSync only from 0.87 to 0.84. In all of them, the mouth moved too little and too slowly."
  },
  {
   "id": "t2v_gens",
   "layout": "chart_right",
   "section": "semg3 · November",
-  "title": "Text-to-video generators: one passed",
+  "title": "Text-to-video generators: one worked",
   "bullets": [
-   "Input: the sentence text and one real start frame. No audio.",
-   "My own small text-to-mouth model: easy to read (0.14), but blurry and slow.",
-   "LTX-2.5 passed the rule with no patient training (0.31). MOVA failed (0.74).",
-   "A LoRA on 725 patient clips: no setting of 12 was better than zero-shot."
+   "Input: sentence text + one real start frame. No audio. Test: 30 held-out sentences, same judge.",
+   "My text-to-mouth model (DualLip style): no pretrained weights, so I trained it from zero on 912 clips. Readable (0.14), but blurry and slow.",
+   "LTX-2.5 (22B), no patient training: 0.31. MOVA: 0.74.",
+   "First LoRA: 725 mixed clips, audio + video layers, two-stage: 0.46. The later LoRA (C4) used 359 iPhone clips, video layers only, one stage."
   ],
   "result": "LTX-2.5 zero-shot became the base for later work.",
   "chart": {
    "type": "bar",
-   "title": "Judge error (lower is better; pass: 0.37 or less)",
+   "title": "Judge error (WER; lower = easier to read)",
    "labels": [
     "Real video",
-    "Own text-to-mouth model",
+    "My text-to-mouth model",
     "LTX-2.5, zero-shot",
     "MOVA",
-    "LTX-2.5 + LoRA"
+    "LTX-2.5 + first LoRA"
    ],
    "values": [
     0.231,
@@ -511,41 +409,27 @@
    "max": 1.0,
    "fmt": "0.00"
   },
-  "terms": [
-   [
-    "Text-to-video",
-    "a model that makes video from text and a start frame."
-   ],
-   [
-    "Start frame",
-    "the real photo that each video starts from."
-   ],
-   [
-    "Zero-shot",
-    "a model used with no training on this patient."
-   ]
-  ],
-  "notes": "Next, I tried generators that use text and no audio. Each generator gets the sentence and one real start frame of the patient. First, I trained my own small text-to-mouth model. Its videos were easy to read, with a judge error of 0.14. But the videos were blurry and slow, so I closed this model after one more test. The next slide shows that test. Then I tried two public text-to-video models. LTX-2.5 passed the rule with no patient training. Its judge error was 0.31. MOVA failed with 0.74. Then I trained a LoRA for LTX-2.5 on 725 patient clips. I tested 12 settings. No setting was better than LTX-2.5 zero-shot. So LTX-2.5 zero-shot became the base for the later work."
+  "notes": "Next, I tried generators that start from text and one real frame. They need no audio. The test had 30 held-out sentences, and the judge was the same lip reader. First, I built my own text-to-mouth model in the style of DualLip. The DualLip code and weights are not public. So I trained the model from zero on 912 patient clips. It makes small grey mouth crops. Its clips were easy to read, but blurry and slow. A model with no pretrained weights cannot improve much on this small data, so I stopped this line. LTX-2.5 is a large public video model with 22 billion weights. With no patient training, it scored 0.31. MOVA, another public model, scored 0.74. Then I trained my first LoRA on LTX-2.5. It used 725 clips from mixed cameras. It also trained the audio layers with synthetic audio, and it used the two-stage pipeline. It scored 0.46, worse than zero-shot. None of 12 other settings helped. The later LoRA in C4 is different. It used only 359 iPhone clips, trained only the video layers, and ran in one stage."
  },
  {
   "id": "semg3_oracle",
   "layout": "chart_right",
   "section": "semg3 · November",
-  "win": true,
   "title": "Video of a new word teaches the lip reader",
   "bullets": [
-   "Real video of new words: 25 → 18 errors, CI [−15, −1].",
-   "Audio of the same words: 24 errors (almost no change).",
-   "So the mouth movement carries the information.",
-   "Video from my text-to-mouth model gave 40–70 % of the real-video gain, but missed the pass rule."
+   "Model: USR 2.0 Huge, fine-tuned (1,000 updates, 3 seeds). Base train: 583 real clips.",
+   "Test: 100 clips with 120 new-word tokens (118 word types not in training).",
+   "+ 169 real clips with the new words: 25 → 18 errors.",
+   "+ the same 169 sentences as synthetic speech only, no video: 24 errors.",
+   "+ 169 clips from my text-to-mouth model: 22 errors (40–70 % of the real-video gain)."
   ],
   "chart": {
    "type": "bar",
-   "title": "Errors on new words (360 words, 3 seeds)",
+   "title": "Errors on new words (summed over 3 seeds)",
    "labels": [
-    "No extra video",
+    "Base (583 clips)",
     "+ real video",
-    "+ audio only",
+    "+ speech audio only",
     "+ text-to-mouth video"
    ],
    "values": [
@@ -563,29 +447,37 @@
    "max": 30,
    "fmt": "0"
   },
-  "terms": [
-   [
-    "Lip reader",
-    "a model that reads words from mouth video."
-   ],
-   [
-    "Generated video",
-    "video that a model makes from text and one start frame."
-   ]
-  ],
-  "notes": "Before more generator work, I asked a basic question. Does video of a new word help the lip reader at all? I held out the real video of some words. Then I added it back. Errors on those words decreased from 25 to 18. The interval does not include zero. Next, I added only the audio of the same words. Errors stayed at 24. So the mouth movement carries the information, not the sound or the text. Then I used video of the same words from my text-to-mouth model. It gave 40 to 70 percent of the real-video gain. But it missed my pass rule by a small margin. This result told me that better generated video can help."
+  "notes": "Before more generator work, I asked a basic question. Does video of a new word help the lip reader at all? If real video does not help, no generator can help. The model is USR 2.0 Huge, fine-tuned for 1,000 updates with three seeds. The base training set has 583 real semg3 clips. The test has 100 clips with 118 words that the model never saw. These words appear 120 times in the test. First, I added 169 real clips that contain the new words. The errors on new words decreased from 25 to 18. Then I gave the same 169 sentences as synthetic speech only. The speech went into the audio input of the model, with no video. This checks if the sentence text alone helps. The errors stayed at 24. So the mouth movement carries the information, not the sentence text. Last, I added 169 clips from my text-to-mouth model. They gave 22 errors. This is 40 to 70 percent of the real-video gain. So generated video can help, but it must look more like real video."
  },
  {
   "id": "generator_win",
   "layout": "chart_right",
   "section": "semg3 · November",
-  "win": true,
   "title": "Better LTX-2.5 recipe: judge error 0.42 → 0.17",
   "bullets": [
-   "New test: 70 sentences, scored by a judge tuned to semg3.",
-   "Patient-tuned LoRA and a one-stage pipeline (C4), then a mouth prompt (V7).",
-   "C4 passed a check on 40 new sentences: 0.47 → 0.22, better on 32 of 40.",
-   "Seed noise was large (0.31–0.53). After that, each test used 3 seeds."
+   "Test: 70 sentences, 3 seeds. Judge: USR 2.0 lip reader tuned to semg3.",
+   "C4 held on 40 new sentences: 0.47 → 0.22, better on 32 of 40.",
+   "V7 had low error, but I rejected it: the mouth opened 35 % wider than real.",
+   "Seed noise was large (0.31–0.53), so each test used 3 seeds."
+  ],
+  "key_label": "Recipes",
+  "key": [
+   [
+    "One-stage",
+    "make the clip at 768 px in one pass (not small, then upscale)"
+   ],
+   [
+    "C4",
+    "LoRA on 359 iPhone clips, video layers only, + one-stage"
+   ],
+   [
+    "V4",
+    "C4 + stronger video guidance (CFG 4.0)"
+   ],
+   [
+    "V7",
+    "C4 + prompt \"large, clearly visible mouth movements\""
+   ]
   ],
   "chart": {
    "type": "bar",
@@ -595,7 +487,7 @@
     "One-stage",
     "C4",
     "V4",
-    "V7",
+    "V7 (rejected)",
     "Real video"
    ],
    "values": [
@@ -610,24 +502,14 @@
     "grey",
     "accent",
     "accent",
-    "accent",
     "green",
+    "grey",
     "navy"
    ],
    "max": 0.5,
    "fmt": "0.00"
   },
-  "terms": [
-   [
-    "Judge",
-    "a lip reader tuned to semg3. It scores how readable a video is."
-   ],
-   [
-    "LTX-2.5",
-    "a public model that makes video from text and a start frame."
-   ]
-  ],
-  "notes": "Next, I improved the video generator. The generator is LTX-2.5, a public text-to-video model. To score the video, I used a judge. The judge is a lip reader tuned to semg3. A lower judge error means the mouth is easier to read. The zero-shot generator had a judge error of 0.42. I trained a small LoRA on the patient's iPhone video and used a one-stage pipeline. This version is C4. Then I added a prompt for clear mouth movement. This version is V7. The judge error decreased to 0.17. Real video scores 0.08. C4 also passed a check on 40 new sentences. I also found large seed noise. After that, each test used three seeds."
+  "notes": "Then I improved the LTX-2.5 recipe. The test has 70 sentences with three seeds. The judge is a USR 2.0 lip reader tuned to semg3, so real video scores only 0.08. The zero-shot recipe scored 0.42. The one-stage pipeline makes the clip at full size in one pass. The normal pipeline makes a small clip and then makes it larger. One-stage scored 0.27. C4 adds a LoRA that I trained on 359 iPhone clips, video layers only. It scored 0.21. C4 also held on 40 new sentences: 0.47 to 0.22. It was better on 32 of the 40 sentences. V4 adds stronger video guidance and scored 0.17. V7 adds a prompt for large, clearly visible mouth movements. V7 had the lowest error, but I rejected it. Its mouth opened 35 percent wider than real, so the movement was not normal. A clip can be easy to read but not similar to the patient. Last, seed noise was large: the same recipe gave 0.31 to 0.53 with different seeds. So each test used three seeds."
  },
  {
   "id": "semg3_errors",
@@ -635,68 +517,58 @@
   "section": "semg3 · November",
   "title": "Where the semg3 errors are",
   "bullets": [
-   "Current pipeline: 81 errors on 193 home clips (1,116 words).",
-   "A better choice from the top-20 list can fix 39–48 errors.",
-   "Only 11 errors are on unseen words.",
-   "So new-word video can fix only a small part."
+   "Model: USR 2.0 Huge, fine-tuned on 614 real semg3 clips, soup of 4 seeds.",
+   "Read-speech tests are near the floor: 1 error in 169 words on known sentences.",
+   "Home clips (193 clips, 1,116 words): 81 errors in the current pipeline. Only 11 are on unseen words.",
+   "Re-rank of the top-20 guesses (2 methods): about −14 errors, but within seed noise."
   ],
   "chart": {
    "type": "bar",
-   "title": "81 home-clip errors by type",
+   "title": "WER (%) per test set, same lip reader",
    "labels": [
-    "Seen-word swap",
-    "Missed or extra word",
-    "Last word",
-    "Unseen word",
-    "Numbers and units"
+    "Known sentences (169 words)",
+    "Unseen sentences (228 words)",
+    "v3.4 test (363 words)",
+    "Conversation (346 words)",
+    "Home clips (1,116 words)"
    ],
    "values": [
-    24,
-    24,
-    12,
-    11,
-    10
+    0.59,
+    3.62,
+    6.34,
+    7.01,
+    7.89
    ],
    "colors": [
     "grey",
     "grey",
     "grey",
-    "accent",
-    "grey"
+    "grey",
+    "accent"
    ],
-   "max": 30,
-   "fmt": "0"
+   "max": 10,
+   "fmt": "0.0"
   },
-  "terms": [
-   [
-    "Top-20 list",
-    "the 20 best guesses of the model for one clip."
-   ],
-   [
-    "Re-ranking",
-    "a language model selects a better guess from that list."
-   ]
-  ],
-  "notes": "Next, I studied the errors of the current semg3 pipeline on home recordings. There are 81 errors on 193 home clips. The clips have 1,116 words. I sorted each error into one type. The largest types are a swap of one known word for another, and a missed or extra word. The last word of a sentence is also often wrong. Only 11 errors are on words that the model never saw. I also checked the top-20 list of guesses for each clip. A better choice from that list can fix 39 to 48 errors. So new-word video can only fix a small part of the errors. This analysis set a limit on what synthetic video can do."
+  "notes": "Next, I studied where the semg3 errors are. My base lip reader is USR 2.0 Huge, fine-tuned on 614 real clips. It is a soup of four seeds. The chart shows its WER on each test set. On the read-speech tests, the errors are already very low. The known-sentence test has one error in 169 words. The unseen-sentence test has 3.6 percent WER. These tests have almost no room left. The home clips are harder. The test has 193 clips and 1,116 words from seven home days. The current pipeline makes 81 errors there. I sorted each error into one type. Most errors swap one known word for another, or miss a word. Only 11 errors are on words that the model never saw. So new-word video can only fix a small part. The model also keeps a list of its top 20 guesses for each clip. I tried two ways to pick a better guess from this list. Each gave about 14 fewer errors, but this change was within seed noise."
  },
  {
   "id": "home_nulls",
   "layout": "table",
   "section": "semg3 · Nov to Dec",
   "title": "Synthetic video for home recordings: what I tried",
-  "lead": "I compared each arm with the same recipe without synthetic video. A 95 % CI is about ±10 errors on 193 home clips.",
+  "lead": "Lip reader: USR 2.0 Huge, fine-tuned on 614 real clips (base: 88 errors) + synthetic clips. Test: 193 home clips, 1,116 words.",
   "table": {
    "head": [
-    "What I tried",
+    "Synthetic video added",
     "Errors vs the same recipe without it"
    ],
    "rows": [
     [
-     "More synthetic clips (97 to 532)",
+     "More V4 clips (97 to 532)",
      "More clips gave more errors"
     ],
     [
-     "10–30 % synthetic share, home first frames",
+     "C2: V7 clips from a home start frame, 10–30 % share",
      "+12 to +26 errors (base 88)"
     ],
     [
@@ -710,194 +582,115 @@
     [
      "3,399 new conversation sentences",
      "+4 errors (base 89)"
-    ],
-    [
-     "8 other tests (decoder, language model, augmentation)",
-     "No gain"
-    ],
-    [
-     "More home days, no synthetic video",
-     "80 and 82 vs 88, not confirmed"
     ]
    ]
   },
-  "why": "Likely reasons: generated clips differ from home video in framing, camera motion and timing.",
-  "terms": [
-   [
-    "Share",
-    "the percent of training clips that are synthetic."
-   ],
-   [
-    "First frame",
-    "the real photo that the generator starts each video from."
-   ]
-  ],
-  "notes": "From late November to December, I tested if synthetic video lowers errors on home recordings. The home test has 193 clips. With this test size, a 95 percent interval is about plus or minus ten errors. I compared each change with the same recipe without that change. More synthetic clips gave more errors. A 10 to 30 percent synthetic share gave 12 to 26 more errors. Changes to the learning rate and the schedule did not help. Hand-held camera motion and a crop fix gave five more errors each. A pool of 3,399 new conversation sentences gave four more errors. Eight other tests did not help. More real home days gave 80 and 82 errors against 88, but the replication did not confirm it."
+  "why": "Home start frame: the generator starts from a real frame of a home video, so the clip looks like a home recording.",
+  "notes": "From late November to December, I tested if synthetic video lowers errors on home recordings. The lip reader is USR 2.0 Huge, fine-tuned on 614 real clips, with synthetic clips added. The home test has 193 clips and 1,116 words. I compared each change with the same recipe without that change. First, I added more V4 clips, from 97 to 532 clips. More synthetic clips gave more errors. In C2, the generator started each clip from a real frame of a home video. The generator then makes the rest of the clip. So the clips looked like home recordings. A 10 to 30 percent share of C2 clips gave 12 to 26 more errors. Changes to the learning rate, frozen layers and a longer schedule did not help. Hand-held camera motion and a crop fix gave five more errors each. A pool of 3,399 new conversation sentences gave four more errors. The likely reason: generated clips differ from home video in framing, camera motion and timing."
  },
  {
   "id": "similarity_win",
   "layout": "chart_right",
   "section": "semg3 · December",
-  "win": true,
   "title": "New goal: measure how similar synthetic video is to real video",
   "bullets": [
-   "Three factors: mouth appearance, mouth opening, and timing.",
-   "Validation: my manual lip points agree with the automatic points (ICC 0.917, 62 frames).",
-   "V5 home clips are closer to real home mouth opening than C2 clips: −0.27, CI [−0.35, −0.18].",
-   "Limits: V5 did not repeat on new sentences. A person found the real clip in 20 of 20 pairs (C4, V7)."
+   "Why: the judge scores only how easy a clip is to read. V7 read well, but its mouth was not normal.",
+   "Score per factor: distance from a generated clip to the real clip of the same sentence. Lower is closer.",
+   "Largest gap: timing. Generated speech ends early: pause after speech 0.52 s vs 0.88 s real.",
+   "V5 home clips have mouth opening closer to real than C2 clips. The training test is on the next slide."
   ],
   "chart": {
    "type": "diagram"
   },
-  "terms": [
-   [
-    "ICC",
-    "an agreement score from 0 to 1. Above 0.9 is excellent."
-   ],
-   [
-    "Landmarks",
-    "points on the lips that software finds in each frame."
-   ]
-  ],
-  "notes": "In December, I changed the goal for semg3. WER on home clips did not move. So I now measure how similar synthetic video is to real video. The scorecard has three factors: mouth appearance, mouth opening, and timing. Each factor sits on a scale. Zero is the real-versus-real level. One is the old zero-shot generator. First, I checked the tools. I marked lip points by hand on 62 frames. My marks agree with the automatic points. The ICC is 0.917, which is excellent. Then I scored new clips. V5 clips made from home first frames are closer to real home mouth opening than the earlier C2 clips. Two limits remain. V5 did not repeat its result on new sentences. And a person still finds the real clip in every pair that I tested."
+  "notes": "In December, I changed the goal for semg3. The judge scores only how easy a clip is to read. V7 shows the problem: it read well, but the mouth opened too wide. So I now measure how similar synthetic video is to real video. The scorecard has three factors. Mouth appearance looks at brightness, contrast, sharpness and mouth size. Mouth opening uses lip landmarks. It looks at how wide the lips open and how fast they move. Timing looks at the pause before speech, the speech length, the pause after speech, and the time per word. For each factor, I measure the distance to the real clip of the same sentence. A lower distance means closer to real. I checked the tools first. My manual lip points agree with the automatic points. The largest gap is timing. Generated speech ends too early: the pause after speech is 0.52 seconds, against 0.88 seconds in real clips. V5 home clips have a mouth opening closer to real than C2 clips. The next slide shows if this helps training."
  },
  {
-  "id": "scoreboard",
-  "layout": "scoreboard",
-  "title": "Scoreboard: what improved and what did not",
-  "wins": [
-   [
-    "semg1",
-    "Voice generator, length control",
-    "42 % → 73 %"
+  "id": "dec_tests",
+  "layout": "table",
+  "section": "semg3 · December",
+  "title": "December tests: no change in errors",
+  "lead": "Same lip reader as before. Test: home clips (193 clips, 1,116 words) unless the row says other.",
+  "table": {
+   "head": [
+    "Test",
+    "Result"
    ],
-   [
-    "semg1",
-    "Synthetic speech, unseen sentences",
-    "29.7 % → 22.0 %"
-   ],
-   [
-    "semg1",
-    "Combine data and soup, unseen sentences",
-    "21.2 % → 8.1 %"
-   ],
-   [
-    "semg1",
-    "Streaming model after fine-tune",
-    "97.6 % → 6.3 %"
-   ],
-   [
-    "semg2",
-    "Best soup, open sentences offline",
-    "69.9 % → 4.1 %"
-   ],
-   [
-    "semg2",
-    "Streaming-aware training, 0.08 s",
-    "34.4 % → 25.9 %"
-   ],
-   [
-    "semg3",
-    "Real video of new words",
-    "25 → 18 errors"
-   ],
-   [
-    "semg3",
-    "Video generator judge error",
-    "0.42 → 0.17"
-   ],
-   [
-    "semg3",
-    "Similarity tools validated",
-    "ICC 0.917"
+   "rows": [
+    [
+     "V5 home clips (closer mouth opening), 400 sentences per fold",
+     "85 vs 87 errors with C2 clips of the same size: no change"
+    ],
+    [
+     "4 timing fixes (DurationHead, S8d window, both, end-of-speech guide)",
+     "All closer to real timing than C4; none reached real timing"
+    ],
+    [
+     "30 / 50 / 100 real clips + best synthetic clips at 0.5–3×",
+     "No change in 12 of 12 cells. Real clips help: 30 → 100 clips, 17.7 % → 14.3 %"
+    ],
+    [
+     "Generator fixes: lossless start frame, mouth-centred frame, device token, audio-driven LoRA",
+     "No recipe reached real timing"
+    ],
+    [
+     "Pick the most real-like synthetic clips (30 and 50 real clips)",
+     "No gain over clips picked at random"
+    ]
    ]
-  ],
-  "nulls": [
-   [
-    "Synthetic speech on 40-sentence test, TORGO",
-    "test too small"
-   ],
-   [
-    "Word-list biasing, LM rescoring",
-    "repetition loops"
-   ],
-   [
-    "Phrase boosting, test-time adaptation",
-    "no gain"
-   ],
-   [
-    "4 other voice generators",
-    "failed quality rule"
-   ],
-   [
-    "Audio-driven video generators (4)",
-    "mouth moved too little"
-   ],
-   [
-    "Synthetic video for home clips",
-    "clips differ from home video"
-   ],
-   [
-    "Other non-synthetic tests (8)",
-    "no gain"
-   ]
-  ],
-  "terms": [
-   [
-    "Before → after",
-    "my own baseline → my best result in that test."
-   ]
-  ],
-  "notes": "This slide is the summary. On the left are the improvements. Each one compares my own baseline with my best result. For semg1, the voice generator, synthetic speech, combined data and the streaming model all improved. For semg2, the fine-tuned soup and streaming-aware training improved. For semg3, real video of new words helped, the video generator improved a lot, and the new similarity tools passed validation. On the right are the main ideas that did not help, with the reason. Some tests were too small. Some decode methods made repeated words. Synthetic video did not help on home clips, because the clips do not look like home video yet. Each negative result is in the project record."
+  },
+  "notes": "In December, I ran the last tests. The lip reader is the same as before. First, I trained with V5 home clips, which have a closer mouth opening. I used 400 sentences per fold. They gave 85 errors against 87 for C2 clips of the same size. This is no change. Second, I tested four fixes for the timing. DurationHead lets the model pick the clip length. The S8d window keeps the end of each training clip. The end-of-speech guide tells the model when speech stops. All four moved closer to real timing than C4, but none reached it. Third, I asked if synthetic video helps when real clips are few. I trained on 30, 50 or 100 real clips, with half to three times as many synthetic clips. None of the 12 cells changed. But more real clips did help: 30 to 100 clips lowered the WER from 17.7 to 14.3 percent. Last, four other generator fixes and a selection of the most real-like clips did not help."
  },
  {
-  "id": "reuse",
-  "layout": "bullets_icon",
-  "title": "What I built that the lab can use again",
+  "id": "best_video",
+  "layout": "video",
+  "section": "semg3 · December",
+  "title": "Closest synthetic video so far (3 factors)",
   "bullets": [
-   "One shared WER scorer for Whisper, Nemotron and lip-reading models.",
-   "A pre-registration template: pass rule, seeds, CI, then the run.",
-   "Scripts for model soups and for streaming evaluation.",
-   "A job workflow on two clusters (Torch and BigPurple) with resume after preemption.",
-   "A similarity scorecard for synthetic video, with validated tools."
+   "Recipe s8de: LTX-2.5 + S8d LoRA (359 iPhone clips, clip end kept) + end-of-speech guide.",
+   "Rank 1 of 21 recipes on the mean distance of the 3 factors: 1.24 (C4: 1.48).",
+   "But the judge reads it worse: 35.4 % WER vs 21.7 % for C4."
   ],
-  "callout": "All code and records are in the repository",
-  "terms": [
-   [
-    "Preemption",
-    "the cluster stops a job early to give the GPU to another job."
-   ],
-   [
-    "Cluster",
-    "a group of shared computers with GPUs."
-   ]
+  "videos": [
+   {
+    "still": "/_blob/709081ee585b0f730998240ee4586f98",
+    "clip": "/_blob/877b410577846638ccf616ebb3a3d506",
+    "caption": "\"where can i put that\"",
+    "alt": "Side by side: real semg3 clip on the left, s8de generated clip on the right, sentence where can i put that"
+   },
+   {
+    "still": "/_blob/ae9e5ae5c11f211ba59f04db2fb743be",
+    "clip": "/_blob/9a3319047188869a14d1cbe10776baf4",
+    "caption": "\"please put it up for me\"",
+    "alt": "Side by side: real semg3 clip on the left, s8de generated clip on the right, sentence please put it up for me"
+   },
+   {
+    "still": "/_blob/6e71c3ce3b89876e9fcb945adb06856e",
+    "clip": "/_blob/843d45e84cc9165ff56d1a1d90fc07d4",
+    "caption": "\"i like to eat this\"",
+    "alt": "Side by side: real semg3 clip on the left, s8de generated clip on the right, sentence i like to eat this"
+   }
   ],
-  "notes": "This slide lists tools that other people in the lab can use. First, one shared scorer gives the same WER for every model type. Second, a pre-registration template. It makes you write the pass rule, the seeds and the interval before the run. Third, scripts that average models into soups and that test streaming models. Fourth, a job workflow on two clusters, Torch and BigPurple. Jobs resume after the cluster stops them early. Fifth, the similarity scorecard for synthetic video. Its tools passed a check against manual marks. All code, plans and results are in the repository. The project plan file records each experiment and its result."
+  "video_note": "Left: real clip. Right: generated clip of the same sentence.",
+  "notes": "This slide shows the closest synthetic video so far. I ranked 21 recipes by the mean distance over the three factors. I used every generated clip that has a real clip of the same sentence. The best recipe is s8de. It uses LTX-2.5 with the S8d LoRA. The S8d LoRA trained on the same 359 iPhone clips as C4, but it kept the end of each clip. The recipe also adds a guide for the end of speech. Its mean distance is 1.24, against 1.48 for C4. The three clips are the closest clips of this recipe. In each clip, the real video is on the left and the generated video is on the right. Look at the start and the end of speech: the timing is close. But the judge reads s8de worse than C4: 35.4 against 21.7 percent WER. Closer to real does not yet mean easier to read. This is the open problem for the next step."
  },
  {
   "id": "next",
   "layout": "bullets_icon",
   "title": "Next steps",
   "bullets": [
-   "Make V5 home clips and train the lip reader with them (generation in progress).",
-   "Run a timing pilot on new sentences (phase D).",
-   "Add more days of home recordings.",
-   "Report every result against my own reference, with 3 or more seeds."
+   "Record more home days: more real clips lowered errors, synthetic clips did not.",
+   "Fix the generator timing: generated speech ends too early.",
+   "Use the similarity scorecard to pick a recipe before any training test.",
+   "Ask people to rate the side-by-side clips (rater package ready)."
   ],
   "callout": "Main limit: the small amount of patient data",
-  "terms": [
-   [
-    "Pilot",
-    "a small first test before a large experiment."
-   ]
-  ],
-  "notes": "These are the next steps. First, the cluster now makes V5 home clips. Then the lip reader trains with them. Second, I will run a small timing pilot on new sentences. The goal is to make the generated mouth start and stop like the real mouth. Third, more days of home recordings will help most. The home test set is small, and each new day adds new words. Fourth, I will report every result against my own reference with three or more seeds. The main limit in all this work is the small amount of patient data. Thank you. I am ready for questions."
+  "notes": "These are the next steps. First, more days of home recordings will help most. In my last test, more real clips lowered the WER, but synthetic clips did not. Each new home day also adds new words to the test. Second, the generator timing needs a fix. Generated speech ends too early, and no fix so far reached real timing. Third, I will use the similarity scorecard to pick a recipe before I start any training test. This step costs much less than a full training test. Fourth, people will rate the side-by-side clips. The package for the raters is ready. People can tell us what the scorecard does not see. The main limit in all this work is the small amount of patient data. Thank you. I am ready for questions."
  },
  {
   "id": "backup_nulls",
   "layout": "table",
   "backup": true,
-  "title": "Backup: experiments that did not help (with intervals)",
+  "title": "Backup: experiments that did not help",
   "table": {
    "head": [
     "Experiment",
@@ -906,18 +699,18 @@
    "rows": [
     [
      "semg1 synthetic speech, 40-sentence test, 7 seeds",
-     "No detectable effect"
+     "No change that I could measure"
     ],
     [
      "TORGO, 8 speakers, synthetic speech",
      "33.5 % → 33.1 %, p = 0.75"
     ],
     [
-     "semg3 generated video of new words",
-     "−3 errors, CI [−7, 0]"
+     "semg3 text-to-mouth video of new words",
+     "−3 errors (real video: −7)"
     ],
     [
-     "C2 synthetic share 30 % / 10 % / replication",
+     "C2 synthetic share 30 % / 10 % / repeat run",
      "+17 / +12 / +26 errors (base 88)"
     ],
     [
@@ -930,96 +723,17 @@
     ],
     [
      "V5 on 40 new MacBook sentences",
-     "Not replicated"
+     "Not repeated"
     ]
    ]
   },
-  "terms": [
-   [
-    "CI",
-    "95 % confidence interval of the difference."
-   ]
-  ],
-  "notes": "This backup slide gives the main negative results with their numbers. Use it if there are questions about a specific experiment. Each row links to a result file in the repository or on the Torch cluster. The file paths are on the last backup slide."
- },
- {
-  "id": "backup_terms",
-  "layout": "glossary",
-  "backup": true,
-  "title": "Backup: all terms",
-  "glossary": [
-   [
-    "ASR",
-    "software that changes speech audio into text"
-   ],
-   [
-    "WER",
-    "word error rate, percent of wrong words; lower is better"
-   ],
-   [
-    "TTS",
-    "text-to-speech model"
-   ],
-   [
-    "Zero-shot",
-    "model used with no training on this patient"
-   ],
-   [
-    "Fine-tune",
-    "continue to train a model on new data"
-   ],
-   [
-    "LoRA",
-    "small add-on weights to fine-tune a large model"
-   ],
-   [
-    "Seed",
-    "start value for random numbers; a new seed gives a new run"
-   ],
-   [
-    "CI",
-    "range that holds the true difference with 95 % confidence"
-   ],
-   [
-    "Soup",
-    "one model from the average weights of several runs"
-   ],
-   [
-    "Streaming",
-    "model writes text while the person speaks"
-   ],
-   [
-    "Latency",
-    "delay between speech and text"
-   ],
-   [
-    "Unseen (OOV)",
-    "words or sentences not in the training data"
-   ],
-   [
-    "Lip reader",
-    "model that reads words from mouth video"
-   ],
-   [
-    "Lip sync",
-    "model that moves the mouth in a video to match audio"
-   ],
-   [
-    "Judge",
-    "semg3-tuned lip reader that scores video"
-   ],
-   [
-    "ICC",
-    "agreement score from 0 to 1"
-   ]
-  ],
-  "notes": "This backup slide lists every technical term in the talk with a short definition."
+  "notes": "This backup slide gives the main negative results with their numbers. Use it if there are questions about a specific experiment. Each row links to a result file in the repository or on the Torch cluster. The file paths are on the last backup slides."
  },
  {
   "id": "backup_sources",
   "layout": "sources",
   "backup": true,
   "title": "Backup: where each number comes from",
-  "notes": "This backup slide lists the result file for each number. I checked all numbers again on 14 December 2026. The full list with exact values is in the file numbers.json in the same folder as this deck."
+  "notes": "This backup slide lists the result file for each number. I checked all numbers again on 16 December 2026. The full list with exact values is in the file numbers.json in the same folder as this deck."
  }
 ]

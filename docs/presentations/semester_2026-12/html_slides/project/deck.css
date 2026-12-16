@@ -135,3 +135,15 @@ table.tbl.src { font-size: 24px; }
 .gloss { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; }
 .gcol { display: flex; flex-direction: column; gap: 14px; }
 .gl { font-size: 32px; line-height: 1.3; }
+.n4 { grid-template-columns: 1fr 1fr; gap: 10px 32px; }
+.terms-list.n4 .term { font-size: 24px; }
+.fdesc { font-size: 26px; line-height: 1.3; color: var(--ink); margin-top: 4px; }
+.bullets.vb li { font-size: 32px; margin-bottom: 8px; }
+.vrow { display: flex; gap: 40px; justify-content: center; margin-top: 28px; }
+.vcell { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.vid { border-radius: 12px; object-fit: contain; background: #000000; }
+.vcap { font-size: 26px; font-style: italic; color: var(--navy); }
+.vnote { font-size: 24px; color: var(--muted, #5B6472); text-align: center; margin-top: 12px; }
+.split.cr ul.bullets { font-size: 31px; line-height: 1.3; }
+.split.cr ul.bullets li { margin-bottom: 14px; }
+.twocol ul.bullets { font-size: 29px; }
