@@ -1,4 +1,3 @@
-import itertools
 import math
 from collections import namedtuple
 
@@ -268,17 +267,3 @@ class OnlineAVSRModule(LightningModule):
         hypotheses = self.decoder(self._pad_right_context(fused), lengths, beam_width=beam_width)
         return post_process_hypotheses(hypotheses, self.sp_model)[0][0]
 
-    def stream_step(self, audio_chunk, video_chunk, state=None, hypothesis=None, beam_width=20, context_frames=0):
-        fused = self.encode_chunk(
-            audio_chunk.to(self.device), video_chunk.to(self.device), context_frames=context_frames
-        )
-        length = torch.tensor(fused.size(1), device=self.device, dtype=torch.int32)
-        hypotheses, state = self.decoder.infer(
-            fused.squeeze(0),
-            length,
-            beam_width=beam_width,
-            state=state,
-            hypothesis=hypothesis,
-        )
-        transcript = post_process_hypotheses(hypotheses, self.sp_model)[0][0]
-        return transcript, hypotheses, state

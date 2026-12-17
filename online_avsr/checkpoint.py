@@ -1,7 +1,5 @@
 import hashlib
 import os
-import urllib.parse
-import urllib.request
 from typing import Dict, Iterable, Tuple
 
 
@@ -37,19 +35,6 @@ def sha256_file(path: str) -> str:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
-
-
-def download_checkpoint(url: str, dest_dir: str, expected_sha256: str = "") -> str:
-    os.makedirs(dest_dir, exist_ok=True)
-    name = os.path.basename(urllib.parse.urlparse(url).path) or "online_avsr.ckpt"
-    dest = os.path.join(dest_dir, name)
-    if not os.path.isfile(dest):
-        urllib.request.urlretrieve(url, dest)
-    if expected_sha256:
-        actual = sha256_file(dest)
-        if actual.lower() != expected_sha256.lower():
-            raise ValueError(f"SHA256 mismatch for {dest}: expected {expected_sha256}, got {actual}")
-    return dest
 
 
 def extract_state_dict(checkpoint) -> Tuple[dict, bool]:
@@ -96,14 +81,3 @@ def load_validated_state_dict(path: str, map_location="cpu") -> dict:
     return state_dict
 
 
-def load_online_avsr_module(checkpoint_path: str, sp_model_path: str, device):
-    from .module import OnlineAVSRModule
-    from .text import load_sentencepiece_model
-
-    sp_model = load_sentencepiece_model(sp_model_path)
-    module = OnlineAVSRModule(sp_model=sp_model)
-    state_dict = load_validated_state_dict(checkpoint_path, map_location=device)
-    module.load_state_dict(state_dict, strict=True)
-    module.to(device)
-    module.eval()
-    return module

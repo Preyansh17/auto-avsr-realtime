@@ -9,4 +9,4 @@ Phases:
   3. Nemotron streaming FastConformer-RNNT finetune (nemotron_finetune.py).
 """
 
-from .specaugment import SpecAugment, SpecAugmentConfig, build_specaugment  # noqa: F401
+from .specaugment import SpecAugment, SpecAugmentConfig  # noqa: F401

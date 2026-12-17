@@ -51,16 +51,6 @@ def extract_reference_from_filename(path: str) -> str:
     return re.sub(r"\s+", " ", reference).strip()
 
 
-def checkpoint_id(path: str, prefix_len: int = 12) -> str:
-    import hashlib
-
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(chunk)
-    return h.hexdigest()[:prefix_len]
-
-
 def load_sentencepiece_model(sp_model_path: str, expected_size: int = EXPECTED_SPM_VOCAB_SIZE):
     import sentencepiece as spm
 

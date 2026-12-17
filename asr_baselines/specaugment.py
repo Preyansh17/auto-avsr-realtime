@@ -87,5 +87,3 @@ class SpecAugment(torch.nn.Module):
         return mel
 
 
-def build_specaugment(cfg_dict=None) -> SpecAugment:
-    return SpecAugment(SpecAugmentConfig.from_dict(cfg_dict))

@@ -70,7 +70,7 @@ def _load_alignment_index(aligned_csv: str) -> dict:
     may contain spaces so split on TAB only)."""
     index = {}
     with open(aligned_csv, encoding="utf-8") as f:
-        header = f.readline()  # wav_path\ttg_path\traw_text
+        f.readline()  # skip header: wav_path\ttg_path\traw_text
         for line in f:
             parts = line.rstrip("\n").rstrip("\r").split("\t")
             if len(parts) < 2:
@@ -149,30 +149,3 @@ def load_waveform(path: str) -> torch.Tensor:
     return wav.squeeze(0)
 
 
-class PatientAudioDataset(torch.utils.data.Dataset):
-    """Generic (waveform, text) dataset. The Whisper/Nemotron harnesses wrap
-    this with their own feature extractor / tokenizer collators."""
-
-    def __init__(
-        self,
-        root_dir: str,
-        label_file: str,
-        sp_model_path: str,
-        max_frames: Optional[int] = None,
-        limit: Optional[int] = None,
-    ):
-        self.examples = load_audio_examples(
-            root_dir, label_file, sp_model_path, max_frames=max_frames, limit=limit
-        )
-
-    def __len__(self):
-        return len(self.examples)
-
-    def __getitem__(self, idx):
-        ex = self.examples[idx]
-        return {
-            "path": ex.path,
-            "text": ex.text,
-            "audio": load_waveform(ex.path),
-            "sampling_rate": TARGET_SR,
-        }
