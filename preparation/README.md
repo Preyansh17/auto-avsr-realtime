@@ -12,8 +12,6 @@ import at runtime.
 | `detectors/mediapipe/` | auto_avsr mouth-ROI detector (Apache 2.0) |
 | `detectors/mediapipe_face/` | torchaudio data_prep face-crop detector — what the pretrained `device` model expects |
 | `detectors/retinaface/` | RetinaFace mouth-ROI detector, used for the patient crops |
-| `data/data_module.py` | `AVSRDataLoader` — video/audio loading shared with the root entry points |
-| `transforms.py`, `utils.py` | Shared preprocessing helpers |
 
 Selected at runtime via `--preprocess {face, mouth, roi, none}`. Patient clips are already cropped,
 so use `--preprocess roi` end to end and do **not** re-run detection on them.

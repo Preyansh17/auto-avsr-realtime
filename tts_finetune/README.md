@@ -1,5 +1,8 @@
 # Higgs Audio v2 LoRA finetune on patient bingge (TTS only)
 
+> **2026-12-16 cleanup:** scripts for this closed track were removed; this write-up stays. Restore with
+> `git checkout archive/pre-cleanup-2026-12-16 -- <path>`.
+
 LoRA-finetune Higgs Audio v2 (3B) on the patient's own ~22 min so that, **with the same in-context reference
 prompt format as zero-shot**, synthetic speech matches the real patient on PathBench PER/ArtP, voice and
 duration on held-out sentences. Scope: TTS finetune + TTS eval only; ASR augmentation is a later plan.

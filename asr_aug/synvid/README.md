@@ -1,5 +1,8 @@
 # semg3 synthetic lip video (synvid): pre-registration
 
+> **2026-12-16 cleanup:** one-off scripts of closed phases (pilot, smoke, phase 3b, glsft, t2m, a18-a20, v0-v3, pbias, errbreak) were
+> removed; shared code still called by a21-a32 stays. Restore with `git checkout archive/pre-cleanup-2026-12-16 -- <path>`.
+
 Frozen design for testing whether generated semg3 lip video, driven by healthy TTS audio, lowers semg3 lip-reading
 WER on new sentences. Written before any generation or training (Phase 2.0, 2026-11-06). Changes after this point are
 made only as dated amendments at the end of this file. Thresholds are never loosened.

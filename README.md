@@ -44,6 +44,10 @@ Dated investigation logs (weekly findings, sweep tables, postmortems) are in
 | `slurm/` | NYU HPC templates (singularity + conda) |
 | `preparation/` | Face and mouth-ROI detectors |
 | `docs/investigations/` | Dated write-ups — the record of how each number was arrived at |
+| `asr_aug/` | Synthetic-data augmentation experiments (Higgs speech, synthetic lip video); live line is `asr_aug/synvid/a22`–`a32` |
+
+Code from closed experiment tracks was removed on 2026-12-16; write-ups stayed. Restore any file with
+`git checkout archive/pre-cleanup-2026-12-16 -- <path>`.
 
 ## Two architectures
 

@@ -1,5 +1,8 @@
 # Higgs synthetic augmentation for patient ASR
 
+> **2026-12-16 cleanup:** scripts for this closed track were removed; this write-up stays. Restore with
+> `git checkout archive/pre-cleanup-2026-12-16 -- <path>`.
+
 Does synthetic patient speech from the finetuned Higgs v2 adapter (B_r64 epoch 8, see
 `docs/investigations/higgs_lora_finetune_2026-10-06.md`) improve ASR on the real split_v1 merged test set?
 Cluster mirror: `/scratch/pa2753/asr_aug/` (code/, data/, root/, runs/, logs/, samples/, jobs.txt).
