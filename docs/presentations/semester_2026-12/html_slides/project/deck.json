@@ -1,84 +1,76 @@
 {
- "v": 5,
- "createdOnFiles": {
-  "v": 1,
-  "at": "2026-12-14T10:50:06Z"
- },
- "lists": "css",
- "format": {
-  "v": 1,
-  "shared": [
-   "project/deck.css"
-  ]
- },
- "title": "Advanced Project Fall 2026 Presentation",
- "cover": "title",
- "order": [
-  "title",
-  "goal",
-  "timeline",
-  "sep_tts",
-  "oct_ft",
-  "oct_aug_null",
-  "oct1_win",
-  "stack_win",
-  "semg2_win",
-  "asr_nulls",
-  "audio_gens",
-  "t2v_gens",
-  "semg3_oracle",
-  "generator_win",
-  "semg3_errors",
-  "home_nulls",
-  "similarity_win",
-  "dec_tests",
-  "best_video",
-  "next",
-  "backup_nulls",
-  "backup_sources",
-  "backup_sources_2",
-  "backup_sources_3",
-  "backup_sources_4"
- ],
- "sections": {
-  "s1": {
-   "description": "Goal, patients and timeline.",
-   "start": "title"
+  "v": 5,
+  "attachments": {},
+  "cover": "title",
+  "createdOnFiles": {
+    "at": "2026-12-14T10:50:06Z",
+    "v": 1
   },
-  "s2": {
-   "description": "semg1: synthetic voice and synthetic speech for ASR.",
-   "start": "sep_tts"
+  "designSystems": [],
+  "faces": {
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"
+    },
+    "space-grotesk": {
+      "family": "Space Grotesk",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"
+    }
   },
-  "s3": {
-   "description": "semg1 and semg2: streaming models and what did not help.",
-   "start": "semg2_win"
+  "format": {
+    "shared": [
+      "project/deck.css"
+    ],
+    "v": 1
   },
-  "s4": {
-   "description": "semg3: lip reading and synthetic video.",
-   "start": "audio_gens"
+  "lists": "css",
+  "order": [
+    "title",
+    "goal",
+    "timeline",
+    "sep_tts",
+    "oct_ft",
+    "oct_aug_null",
+    "oct1_win",
+    "stack_win",
+    "semg2_win",
+    "asr_nulls",
+    "audio_gens",
+    "t2v_gens",
+    "semg3_oracle",
+    "generator_win",
+    "semg3_errors",
+    "home_nulls",
+    "similarity_win",
+    "dec_tests",
+    "best_video",
+    "next"
+  ],
+  "sections": {
+    "s1": {
+      "description": "Goal, patients and timeline.",
+      "start": "title"
+    },
+    "s2": {
+      "description": "semg1: synthetic voice and synthetic speech for ASR.",
+      "start": "sep_tts"
+    },
+    "s3": {
+      "description": "semg1 and semg2: streaming models and what did not help.",
+      "start": "semg2_win"
+    },
+    "s4": {
+      "description": "semg3: lip reading and synthetic video.",
+      "start": "audio_gens"
+    },
+    "s5": {
+      "description": "semg3: similarity to real video, December tests, best clips.",
+      "start": "similarity_win"
+    },
+    "s6": {
+      "description": "Next steps.",
+      "start": "next"
+    }
   },
-  "s5": {
-   "description": "semg3: similarity to real video, December tests, best clips.",
-   "start": "similarity_win"
-  },
-  "s6": {
-   "description": "Next steps.",
-   "start": "next"
-  },
-  "s7": {
-   "description": "Backup: null results and sources.",
-   "start": "backup_nulls"
-  }
- },
- "faces": {
-  "space-grotesk": {
-   "family": "Space Grotesk",
-   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"
-  },
-  "inter": {
-   "family": "Inter",
-   "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&display=swap"
-  }
- },
- "designSystems": []
+  "title": "Advanced Project Fall 2026 Presentation"
 }
