@@ -1,0 +1,14 @@
+#!/bin/bash
+#SBATCH -J f1b_abnchk
+#SBATCH -c 8
+#SBATCH --mem=48G
+#SBATCH -t 0:45:00
+#SBATCH -o /scratch/pa2753/f1/logs/f1b_abnchk_%j.out
+R=/scratch/pa2753/f1
+cd $R/repo
+for RT in 0 1; do
+  echo "=== path_audio holdout speed=adabn RATE=$RT"
+  env -u MAXDEV -u WE -u SAVE -u ROWS_OUT RATE=$RT FSFE=1 WF=0.5 W=0.7 OMP_NUM_THREADS=8 $R/env/bin/python -u -I analysis/path_audio.py holdout $R/data $R/bundle/v3_bundle/a1_v3_refine2/holdout.parquet $R/preds/audio_adapt/adabn/test_speed.npz 2>&1 | grep -E "score|s_path|CI" | head -3
+done
+echo "=== rate_shape speed=adabn"
+SPEED=$R/preds/audio_adapt/adabn/test_speed.npz $R/env/bin/python -u -I $R/work/xy_check/rate_shape_sp.py 2>&1 | grep -E "audio.*ends="
